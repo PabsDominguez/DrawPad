@@ -1,0 +1,245 @@
+// Headless UI smoke test: real mouse/keyboard input through Chrome DevTools Protocol.
+// Usage: npm run test:ui  (SHOT=/tmp/x.png saves a screenshot of the board after load)
+//         (needs Google Chrome; opens nothing on screen; uses a throwaway project in /tmp)
+// Add a check here whenever a UI behaviour is fixed or added.
+import { spawn, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import os from 'node:os';
+
+import { CHROME } from '../src/project.ts';
+const BIN = path.join(import.meta.dirname, '..', 'bin', 'drawpad.js');
+const dir = fs.mkdtempSync('/tmp/drawpad-ui-'), prof = path.join(dir, 'chrome');
+fs.mkdirSync(path.join(dir, '.drawpad'));
+const dp = (...a) => execFileSync(process.execPath, [BIN, ...a], { cwd: dir, encoding: 'utf8' }).trim();
+
+// A plain 400x600 PNG to stand in for a screenshot.
+function png(file, rgb) {
+  const w = 400, h = 600, raw = Buffer.concat(Array.from({ length: h }, () => Buffer.from([0, ...Array(w).fill(rgb).flat()])));
+  const crc = b => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; } return ~c >>> 0; };
+  const ch = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w); ihdr.writeUInt32BE(h, 4); ihdr.set([8, 2, 0, 0, 0], 8);
+  fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ch('IHDR', ihdr), ch('IDAT', zlib.deflateSync(raw)), ch('IEND', Buffer.alloc(0))]));
+}
+png(path.join(dir, 'a.png'), [30, 30, 140]);
+dp('add', 'image', 'a.png', '--key', 's1', '--section', 'Screens');
+dp('add', 'image', 'a.png', '--key', 's2', '--section', 'Screens');
+fs.writeFileSync(path.join(dir, 'page.css'), 'body{margin:0;background:#123;color:#fff;font:40px system-ui}');
+fs.writeFileSync(path.join(dir, 'page.html'), '<!doctype html><link rel=stylesheet href=page.css><h1 id=t>Design</h1><div style="height:300px"></div>');
+fs.writeFileSync(path.join(dir, 'tiny.html'), '<!doctype html><p style="font-size:9px">fine print</p>');
+const addHtml = dp('add', 'html', 'page.html', '--key', 'web', '--width', '800');
+fs.writeFileSync(path.join(dir, 'narrow.html'), '<!doctype html><body style="margin:0"><div style="height:60px;background:#0f0;border-left:10px solid red;border-right:10px solid blue"></div>');
+dp('add', 'html', 'narrow.html', '--key', 'narrow', '--width', '402');
+const URL_ = dp('url');
+
+const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=9339', `--user-data-dir=${prof}`, '--window-size=1400,900', 'about:blank'], { stdio: 'ignore' });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let ws;
+for (let i = 0; i < 40 && !ws; i++) { try { const l = await (await fetch('http://127.0.0.1:9339/json')).json(); ws = new WebSocket(l.find(x => x.type === 'page').webSocketDebuggerUrl); } catch { await sleep(250); } }
+await new Promise(r => (ws.onopen = r));
+let n = 0; const pend = new Map(), errs = [];
+ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) pend.get(d.id)?.(d); if (d.method === 'Runtime.exceptionThrown') errs.push(JSON.stringify(d.params.exceptionDetails).slice(0, 300)); };
+const cmd = (method, params = {}) => new Promise(r => { const i = ++n; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async e => (await cmd('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result?.result?.value;
+const mouse = (type, x, y, mods = 0) => cmd('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, modifiers: mods });
+const click = async ([x, y], mods = 0) => { await mouse('mousePressed', x, y, mods); await mouse('mouseReleased', x, y, mods); await sleep(400); };
+async function drag([x0, y0], [x1, y1], mods = 0) {
+  await mouse('mousePressed', x0, y0, mods);
+  for (let i = 1; i <= 6; i++) { await mouse('mouseMoved', x0 + (x1 - x0) * i / 6, y0 + (y1 - y0) * i / 6, mods); await sleep(20); }
+  await mouse('mouseReleased', x1, y1, mods); await sleep(800);
+}
+const key = (k, code, mods = 0) => cmd('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, modifiers: mods, windowsVirtualKeyCode: k.length === 1 ? k.toUpperCase().charCodeAt(0) : k === 'Enter' ? 13 : 0 })
+  .then(() => cmd('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, modifiers: mods }));
+const type = async t => { await cmd('Input.insertText', { text: t }); await key('Enter', 'Enter'); await sleep(900); };
+const board = async () => (await fetch(URL_ + 'api/board')).json();
+const byKey = async k => (await board()).items.find(i => i.key === k);
+const box = async sel => ev(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {x:r.x,y:r.y,r:r.right,b:r.bottom,cx:r.x+r.width/2,cy:r.y+r.height/2}})()`);
+const fit = async () => { await key('!', 'Digit1', 8); await sleep(300); };
+
+let failed = 0;
+const report = (name, ok, got) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ' -> ' + JSON.stringify(got)}`); if (!ok) failed++; };
+// ok may be a function: polled until truthy (up to 8s), so slow machines don't fail on timing.
+const check = async (name, ok, got) => {
+  if (typeof ok !== 'function') return report(name, ok, got);
+  let v; for (const end = Date.now() + 8000; !(v = await ok()) && Date.now() < end;) await sleep(200);
+  report(name, v, got ?? v);
+};
+
+try {
+  await cmd('Runtime.enable'); await cmd('Page.navigate', { url: URL_ });
+  for (const end = Date.now() + 15000; !(await ev(`document.querySelectorAll('.item').length`)) && Date.now() < end;) await sleep(200);
+  await sleep(300);
+  await fit();
+  check('html design rendered at full height', /^web v1 html .* 800x\d+/.test(addHtml) && (await byKey('web')).h > 350, addHtml);
+  await sleep(1000);
+  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT, Buffer.from((await cmd('Page.captureScreenshot')).result.data, 'base64'));
+  await check('live design is covered (right-click reaches the board)', () => ev(`(()=>{const f=document.querySelector('iframe.live');if(!f)return false;const r=f.getBoundingClientRect();const e=document.elementFromPoint(r.x+r.width/2,r.y+Math.min(r.height/2,100));return e.tagName!=='IFRAME'&&!!e.closest('.item')})()`));
+  await check('design live up close (project css loads)', async () => !!(await ev(`(()=>{const f=document.querySelector('iframe.live.ready');return !!f && getComputedStyle(f.contentDocument?.body??document.body).backgroundColor})()`)));
+  const nv = (await byKey('narrow')).versions[0];
+  const edges = await ev(`(async()=>{const i=new Image();i.src='/a/${nv.asset}';await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);const px=x=>[...g.getImageData(x,20,1,1).data.slice(0,3)].join();return [i.width,px(1),px(i.width-2)]})()`);
+  check('narrow design not cropped (402 < 500 min window)', JSON.stringify(edges) === '[804,"255,0,0","0,0,255"]', edges);
+  check('add html reports problems', /text under 11px/.test(dp('add', 'html', 'tiny.html', '--key', 'tiny', '--width', '300')));
+  await fetch(URL_ + 'api/op', { method: 'POST', body: JSON.stringify({ op: 'comment', target: 'web', text: 'bigger', point: [0.1, 0.05], by: 'human' }) });
+  await sleep(2500);
+  await fetch(URL_ + 'api/op', { method: 'POST', body: JSON.stringify({ op: 'release' }) });
+  const pinFb = await (await fetch(URL_ + 'api/feedback', { method: 'POST', body: '{}' })).text();
+  check('pin on a design names its element', /el: #t \d+x\d+ .*"Design"/.test(pinFb), pinFb);
+  await fetch(URL_ + 'api/op', { method: 'POST', body: JSON.stringify({ op: 'archive', id: (await board()).items.find(i => i.comment)?.key }) });
+  // Drawings on designs: CSS px + elements; section scoping; outline --boxes; title; unknown flags.
+  const post = o => fetch(URL_ + 'api/op', { method: 'POST', body: JSON.stringify(o) }).then(r => r.text());
+  await post({ op: 'mark', shape: 'line', pts: [0.05, 0.05, 0.5, 0.05], on: 'web', by: 'human' });
+  await sleep(2500); await post({ op: 'release' });
+  const scoped = await (await fetch(URL_ + 'api/feedback', { method: 'POST', body: JSON.stringify({ section: 'Nope' }) })).text();
+  check('feedback --section filters', scoped === 'no new feedback', scoped);
+  const markFb = await (await fetch(URL_ + 'api/feedback', { method: 'POST', body: '{}' })).text();
+  check('drawing on design in px with elements', /line on web \(40,\d+\)-\(400,\d+\)px\n {4}from: #t/.test(markFb), markFb);
+  check('outline --boxes runs', /^web v1/.test(dp('outline', 'web', '--boxes')));
+  { const t = dp('title', 'web', 'Landing'); await check('title renames without a version', async () => /^web v1 /.test(t) && (await byKey('web'))?.title === 'Landing', t); }
+  let flagErr = ''; try { dp('add', 'text', 'x', '--above', 'web'); } catch (e) { flagErr = String(e.stderr); }
+  check('unknown flag fails', /unknown flag --above/.test(flagErr), flagErr);
+  check('clean design says checks ok', /checks ok/.test(addHtml), addHtml);
+  check('outline lists visible text', /\d+px b Design/.test(dp('outline', 'web')));
+  const id1 = (await byKey('s1')).id, id2 = (await byKey('s2')).id;
+  let a = await box(`[data-id="${id1}"]`), b = await box(`[data-id="${id2}"]`);
+
+  // Selection box, Shift-click, group move + one-step undo.
+  await drag([a.x - 30, a.y + 40], [b.r + 10, a.y + 80]);
+  check('selection box selects both', (await ev(`document.querySelector('#selbar').textContent`)).startsWith('2 selected'));
+  const x0 = (await byKey('s1')).x;
+  await drag([a.cx, a.cy], [a.cx + 60, a.cy]);
+  check('group move', (await byKey('s1')).x !== x0);
+  await key('z', 'KeyZ', 4); await sleep(500);
+  check('undo group move', (await byKey('s1')).x === x0, (await byKey('s1')).x);
+  await key('Escape', 'Escape');
+
+  // Comment: collapses to its pin; pin click opens; × closes; peek on hover.
+  a = await box(`[data-id="${id1}"]`);
+  await key('c', 'KeyC'); await click([a.cx, a.y + 80]); await type('Header too heavy');
+  check('comment collapsed after save', await ev(`document.querySelectorAll('.item.closed').length`) === 1);
+  const pin = await box('.pinh.shut');
+  await mouse('mouseMoved', pin.cx, pin.cy); await sleep(300);
+  check('hover peeks', (await ev(`document.querySelector('#peek').textContent`)).includes('Header too heavy'));
+  await click([pin.cx, pin.cy]);
+  check('pin click opens', await ev(`document.querySelectorAll('.item.closed').length`) === 0);
+
+  // Replies: written in place, editable, deletable, undo restores.
+  for (const t of ['first', 'second']) { await ev(`document.querySelector('[data-act=reply]').click()`); await sleep(300); await type(t); }
+  const thread = async () => (await board()).items.find(i => i.comment && i.state === 'active').comment.thread.map(t => t.text);
+  check('two replies', JSON.stringify(await thread()) === '["first","second"]', await thread());
+  await ev(`document.querySelectorAll('[data-act=deleteReply]')[1].click()`); await sleep(700);
+  check('delete reply', (await thread()).length === 1);
+  await key('z', 'KeyZ', 4); await sleep(700);
+  check('undo delete reply', (await thread()).length === 2);
+  await ev(`document.querySelector('[data-act=close]').click()`); await sleep(400);
+  check('× closes', await ev(`document.querySelectorAll('.item.closed').length`) === 1);
+
+  // Drawing: Shift pressed mid-drag snaps; drawn on a screen it sticks to it.
+  await fit(); a = await box(`[data-id="${id1}"]`);
+  await key('l', 'KeyL'); await sleep(300);
+  const ly = (a.y + a.b) / 2;
+  await mouse('mousePressed', a.x + 10, ly); await mouse('mouseMoved', a.x + 20, ly + 5);
+  await mouse('mouseMoved', a.r - 10, ly + 10, 8); await mouse('mouseReleased', a.r - 10, ly + 10, 8); await sleep(800);
+  let line; for (let i = 0; i < 20 && !line; i++) { line = (await board()).items.find(i => i.mark?.on === id1); if (!line) await sleep(200); }
+  if (!line) console.log('DBG hint', await ev(`document.querySelector('#hint').textContent`));
+  check('line sticks to s1', line?.mark.on === id1, line?.mark);
+  check('shift snaps horizontal', line && Math.abs(line.mark.pts[1] - line.mark.pts[3]) < 1e-6, line?.mark.pts);
+
+  // Text tool: drag a width, type, agent gets it with what it's near.
+  b = await box(`[data-id="${id2}"]`);
+  await key('t', 'KeyT'); await drag([b.r + 30, b.y], [b.r + 300, b.y + 30]);
+  await cmd('Input.insertText', { text: 'Context note' }); await key('Enter', 'Enter', 4); await sleep(900);
+  check('comment held until Send', (await ev(`document.querySelector('.item.cm').textContent`)).includes('not sent yet'));
+  check('nothing reaches the agent before Send', (await (await fetch(URL_ + 'api/feedback', { method: 'POST', body: '{}' })).text()) === 'no new feedback');
+  check('panel opens with Send when there is something to send', await ev(`document.body.classList.contains('cp') && document.querySelector('#cbtn').textContent.includes('to send')`));
+  await ev(`document.querySelector('#send').click()`); await sleep(800);
+  check('Send button sends', await ev(`document.querySelector('#send').disabled`) === true);
+  check('comment shows not read yet', (await ev(`document.querySelector('.item.cm').textContent`)).includes('not read yet'));
+  const fb = await (await fetch(URL_ + 'api/feedback', { method: 'POST', body: '{}' })).text();
+  await sleep(800);
+  check('comment shows read by agent', (await ev(`document.querySelector('.item.cm').textContent`)).includes('read by agent'));
+  dp('add', 'image', 'a.png', '--key', 's1'); await sleep(900);
+  check('agent update shows on the comment', (await ev(`document.querySelector('.item.cm').textContent`)).includes('Agent updated it (v2)'));
+  check('top bar says agent read it', (await ev(`document.querySelector('#hint').textContent`)).includes('Agent read your feedback'));
+  check('note reported near s2', /new text near s2/.test(fb), fb);
+  check('drawing reported', /line on s1/.test(fb), fb);
+
+  // Copy / paste duplicates at the cursor.
+  await fit(); a = await box(`[data-id="${id1}"]`); await click([a.cx, a.y + (a.b - a.y) * 0.25]);
+  const marker = await ev(`(()=>{const dt=new DataTransfer();document.dispatchEvent(new ClipboardEvent('copy',{clipboardData:dt,bubbles:true}));return dt.getData('text/plain')})()`);
+  await mouse('mouseMoved', 300, 300);
+  await ev(`(()=>{const dt=new DataTransfer();dt.setData('text/plain',${JSON.stringify(marker)});document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true}))})()`); await sleep(1200);
+  const imgs = (await board()).items.filter(i => i.kind === 'image' && i.state === 'active').map(i => i.key);
+  check('paste makes a copy', (await board()).items.filter(i => i.kind === 'image' && !i.versions[0].html && i.state === 'active').length === 3, imgs);
+
+  // Frame tool: drawn box adopts what is inside.
+  await fit(); b = await box(`[data-id="${id2}"]`);
+  await key('f', 'KeyF'); await drag([b.x - 20, b.y - 20], [b.r + 20, b.b + 20]);
+  const bd = await board(), fr = bd.sections.at(-1);
+  check('frame adopts s2', fr.w > 0 && bd.items.find(i => i.key === 's2').section === fr.id, fr);
+
+  // Comments panel: lists comments; a row zooms to the screen and opens the comment.
+  await ev(`document.body.classList.contains('cp') || document.querySelector('#cbtn').click()`); await sleep(400);
+  check('no comment type chips', await ev(`!document.querySelector('#cpanel .chip, .item.cm .chip, .editor .intents')`));
+  check('comments panel lists the comment', (await ev(`document.querySelector('#cpanel').textContent`)).includes('Header too heavy'));
+  await ev(`document.querySelector('#cpanel .crow').click()`); await sleep(600);
+  check('row opens its comment', await ev(`document.querySelectorAll('.item.cm:not(.closed)').length`) >= 1);
+  check('opened comment sits by its pin, on screen', await ev(`(()=>{const c=document.querySelector('.item.cm:not(.closed)').getBoundingClientRect(),p=document.querySelector('.clink circle, .pin')?.getBoundingClientRect();return c.left>=0&&c.right<=innerWidth&&c.top>=0&&(!p||Math.abs(c.left-p.right)<60||Math.abs(p.left-c.right)<60)})()`));
+  await ev(`document.querySelector('#cpanel .ceye').click()`); await sleep(300);
+  check('eye hides comments', await ev(`document.querySelectorAll('.item.cm').length`) === 0);
+  await ev(`document.querySelector('#cpanel .ceye').click()`); await sleep(300);
+  check('eye shows comments', await ev(`document.querySelectorAll('.item.cm').length`) >= 1);
+  check('open comment above screens', await ev(`getComputedStyle(document.querySelector('.item.cm')).zIndex`) === '50000');
+  if (process.env.SHOT3) fs.writeFileSync(process.env.SHOT3, Buffer.from((await cmd('Page.captureScreenshot')).result.data, 'base64'));
+  await ev(`document.querySelector('#cbtn').click()`);
+  // Right-click menu: Comment here on a screen.
+  await fit(); a = await box(`[data-id="${id1}"]`);
+  const nC = (await board()).items.filter(i => i.comment && i.state === 'active').length;
+  await cmd('Input.dispatchMouseEvent', { type: 'mousePressed', x: a.cx, y: a.y + 30, button: 'right', buttons: 2, clickCount: 1 });
+  await cmd('Input.dispatchMouseEvent', { type: 'mouseReleased', x: a.cx, y: a.y + 30, button: 'right', buttons: 0, clickCount: 1 }); await sleep(400);
+  const menu = await ev(`document.querySelector('#cmenu').hidden ? '' : document.querySelector('#cmenu').textContent`);
+  check('right-click menu on a screen', menu.includes('Comment here') && menu.includes('Delete'), menu);
+  const mi = await ev(`(()=>{const r=[...document.querySelectorAll('#cmenu button')].find(b => b.textContent.startsWith('Comment here')).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
+  await click(mi); // a real mouse click, not .click()
+  check('comment editor opens on screen', await ev(`(()=>{const r=document.querySelector('.editor').getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`));
+  await type('From the menu');
+  check('menu comment created', (await board()).items.filter(i => i.comment && i.state === 'active').length === nC + 1);
+  // Agent activity: the hook marks the agent working (pill); an agent update glows where it lands.
+  execFileSync(process.execPath, [BIN, 'hook'], { cwd: dir, input: '{"hook_event_name":"PostToolUse"}' }); await sleep(800);
+  check('agent working pill', await ev(`(()=>{const a=document.querySelector('#agent');return !a.hidden && a.textContent})()`) === 'Agent working');
+  dp('add', 'html', 'page.html', '--key', 'web'); await sleep(900);
+  check('agent update glows', await ev(`document.querySelector('[data-id="${(await byKey('web')).id}"]').classList.contains('glow')`));
+  check('latest from agent lists the update first', await ev(`document.querySelector('#outline .lt')?.dataset.item`) === (await byKey('web')).id);
+  await ev(`document.querySelector('#outline .lt').click()`); await sleep(300);
+  check('latest row selects the item', await ev(`document.querySelector('[data-id="${(await byKey('web')).id}"]').classList.contains('sel')`));
+  // Resolved comments leave the canvas but stay in the panel; clicking one there shows it again.
+  const rc = (await board()).items.find(i => i.comment && i.state === 'active');
+  await fetch(URL_ + 'api/op', { method: 'POST', body: JSON.stringify({ op: 'status', id: rc.id, status: 'resolved' }) }); await sleep(800);
+  check('resolved comment hidden on canvas', await ev(`!document.querySelector('[data-id="${rc.id}"]')`));
+  await ev(`document.body.classList.add('cp'); document.querySelector('#cbtn').click(); document.querySelector('#cbtn').click()`); await sleep(300);
+  await ev(`document.querySelector('#cpanel [data-c="resolved"]').click()`); await sleep(300);
+  await ev(`document.querySelector('#cpanel [data-c="${rc.id}"]').click()`); await sleep(600);
+  check('resolved comment shown from panel', await ev(`!!document.querySelector('[data-id="${rc.id}"]')`));
+  // Board switcher: menu opens (lists real projects; never clicked here), unknown roots are refused.
+  await ev(`document.querySelector('#proj').click()`); await sleep(500);
+  check('board menu opens', await ev(`!document.querySelector('#projmenu').hidden`));
+  check('other websites are refused', (await fetch(URL_ + 'api/op', { method: 'POST', headers: { Origin: 'https://evil.example' }, body: '{"op":"release"}' })).status === 403);
+  check('switch refuses unknown project', (await fetch(URL_ + 'api/switch', { method: 'POST', body: JSON.stringify({ root: '/etc' }) })).status === 400);
+  if (process.env.SHOT2) fs.writeFileSync(process.env.SHOT2, Buffer.from((await cmd('Page.captureScreenshot')).result.data, 'base64'));
+  { const stray = fs.mkdtempSync(path.join(os.tmpdir(), 'drawpad-stray-'));
+    const o = execFileSync(process.execPath, [BIN, 'add', 'text', 'x', '--key', 'n'], { cwd: stray, encoding: 'utf8' });
+    check('new board is announced', o.startsWith('new board in'), o);
+    try { process.kill(JSON.parse(fs.readFileSync(path.join(stray, '.drawpad', 'server.json'), 'utf8')).pid); } catch { /* gone */ }
+    fs.rmSync(stray, { recursive: true, force: true }); }
+  { const r1 = dp('init'), r2 = dp('init'), h = JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'settings.local.json'), 'utf8')).hooks;
+    check('init adds hooks once', r1.startsWith('hooks added') && r2.startsWith('hooks already') && h.Stop.length === 1 && h.Stop[0].hooks[0].command === 'drawpad hook --wait 1800', r1); }
+  check('existing board not announced', !dp('add', 'text', 'y', '--key', 'nn', '--no-push', '--at', '9000,9000').includes('new board'));
+  check('no page errors', errs.length === 0, errs);
+} catch (e) { console.log('FAIL crashed:', e.message); failed++; }
+finally {
+  chrome.kill();
+  try { process.kill(JSON.parse(fs.readFileSync(path.join(dir, '.drawpad', 'server.json'), 'utf8')).pid); } catch { /* gone */ }
+  await sleep(300); fs.rmSync(dir, { recursive: true, force: true });
+}
+console.log(failed ? `${failed} failed` : 'all passed');
+process.exit(failed ? 1 : 0);

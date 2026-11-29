@@ -1,0 +1,7 @@
+node_modules/
+.drawpad/
+inbox.md
+inbox-done.md
+.DS_Store
+CLAUDE.local.md
+RELEASE-PLAN.md

@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>DrawPad</title>
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body class="dark">
+<div id="bar">
+  <button id="proj" title="Switch board"></button><span class="sep"></span>
+  <button id="fit" title="Fit all (⇧1)">Fit</button>
+  <button id="theme" title="Dark / light">◐</button>
+  <span class="sep"></span>
+  <span id="selbar"></span>
+  <span class="grow"></span>
+  <span id="agent" hidden></span><button id="cbtn" title="Comments and Send to agent">Comments</button><div id="projmenu" hidden></div>
+</div>
+<aside id="outline"></aside><aside id="cpanel"><div id="clist"></div><div id="cfoot"><span id="status"></span><button id="send" title="Send everything you wrote to the agent (⌘↩)"></button></div></aside>
+<main id="view">
+  <div id="world"><svg id="arrows"></svg></div>
+  <div id="hint"></div>
+  <div id="zoom"><button id="zout" title="Zoom out">−</button><button id="zpct" title="Back to 100% (⇧0)">100%</button><button id="zin" title="Zoom in">+</button></div>
+  <div id="tools">
+    <button data-tool="select" class="on" title="Select and move (V)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 3l14 8-6 1.5L10 19z"/></svg></button>
+    <button data-tool="comment" title="Comment: click a spot or drag a region on an item (C)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 4c4.4 0 8 3 8 6.8s-3.6 6.7-8 6.7c-1 0-2-.1-2.9-.4L5 19l1.1-3.4C4.8 14.4 4 12.7 4 10.8 4 7 7.6 4 12 4z"/></svg></button>
+    <button data-tool="frame" title="Frame: drag out a box; what's inside joins it (F)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 3v18M17 3v18M3 7h18M3 17h18"/></svg></button>
+    <button data-tool="text" title="Text block (T): click or drag, then type"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
+    <span class="tsep"></span>
+    <button data-tool="line" title="Line (L) · Shift snaps"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 19L19 5"/></svg></button>
+    <button data-tool="arrow" title="Arrow (A)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 19L19 5M10 5h9v9"/></svg></button>
+    <button data-tool="rect" title="Rectangle (R)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
+    <button data-tool="ellipse" title="Ellipse (O)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg></button>
+  </div>
+</main>
+<script type="module" src="/ui/app.ts"></script>
+</body>
+</html>
