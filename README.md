@@ -100,15 +100,15 @@ your comments done or replies.
    **Latest from agent** list (left) jumps to it.
 2. **You react.** Pin comments, draw, write notes, make frames. Nothing reaches the agent yet: your feedback is
    held as a batch ("Not sent yet" in the Comments panel).
-3. **You press Send to agent** (Comments panel, or ⌘↩). With the hooks installed the agent gets it right away,
-   even if it was waiting; otherwise it sees a one-line note the next time you message it.
+3. **You press Send to agent** (Comments panel, or ⌘↩), then **message the agent** in its chat (anything, "go"
+   is enough): the hooks hand it the feedback with your message. If it's still working when you send, it gets
+   the feedback when it finishes and carries on, no message needed.
 4. **The agent acts and answers.** It updates the designs, then marks each comment done or replies. Your
    comment shows a green "Done by agent" / "Agent updated it (v3)" bar; you check and **Resolve** it, or reply to
    keep the conversation going.
 
-The pill at the top shows what the agent is doing: **Agent working**, or **Agent waiting for you** while it
-holds for your next Send. The agent only waits while you're actually working on the board together (it used
-DrawPad in the last 15 minutes and the board is open); otherwise it goes idle as usual.
+The pill at the top shows **Agent working** while it works, and **Sent · message the agent** while your sent
+feedback waits for your next message.
 
 ## Using the board
 
@@ -230,14 +230,16 @@ one-line description sits in context; the instructions load when DrawPad is rele
 { "hooks": {
   "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "drawpad hook" } ] } ],
   "PostToolUse":      [ { "hooks": [ { "type": "command", "command": "drawpad hook" } ] } ],
-  "Stop":             [ { "hooks": [ { "type": "command", "command": "drawpad hook --wait 1800", "timeout": 1860 } ] } ]
+  "Stop":             [ { "hooks": [ { "type": "command", "command": "drawpad hook" } ] } ]
 } }
 ```
 
-- **UserPromptSubmit / PostToolUse:** one line of context when sent feedback is waiting (silent otherwise).
+- **UserPromptSubmit:** when you message the agent and sent feedback is waiting, the feedback itself goes in
+  with your message (no extra tool call). Silent otherwise.
+- **PostToolUse:** one line of context when you send feedback while the agent is working.
 - **Stop:** if you sent feedback while the agent was working, it doesn't stop; it gets the feedback and carries
-  on. With `--wait 1800` it also waits up to 30 minutes for your next Send, but only during a round (DrawPad used
-  in the last 15 minutes and the board open). Interrupt it as usual whenever you want.
+  on. It never holds the session open waiting for you. (Older setups used `--wait 1800`, which kept the turn
+  open up to 30 minutes and made the session look busy; `drawpad init` updates them.)
 
 Without hooks, the agent runs `drawpad feedback` when you tell it to.
 
@@ -251,7 +253,7 @@ Gemini CLI…) can add designs, read feedback and answer comments. What differs:
 - **Hearing about feedback:** without Claude Code's hooks, tell the agent "check DrawPad" after you press
   Send, and it runs `drawpad feedback`. (`drawpad wait --feedback` blocks until you send, for agents that can
   run a long command.)
-- The "Agent working / waiting" pill comes from the hooks, so it stays off.
+- The "Agent working" pill comes from the hooks, so it stays off.
 
 ## Where things live
 

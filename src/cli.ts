@@ -31,9 +31,8 @@ const HELP = `drawpad: shared visual board for a human and an agent
   reply <comment> "text"     done <comment> [--artifact K]
   arrow <from> <to> [--point x,y] [--label L]   pin a note to a spot: add text, then arrow it to an image --point 0..1
   section "Title" [keys...]  move <key> --at x,y  archive|restore <key>
-  hook [--wait S]            Claude Code hook (UserPromptSubmit, PostToolUse, Stop): tells the agent when
-                             sent feedback waits; on Stop, --wait S holds up to S seconds for a Send, only
-                             while a round is on (drawpad used in the last 15 min and the board open)
+  hook                       Claude Code hook (UserPromptSubmit, PostToolUse, Stop): hands sent feedback to
+                             the agent when the human messages it, or at Stop if sent while it worked
   wait [--timeout S] [--feedback] [--section S]   blocks until feedback waits and the human paused ~8s;
       --feedback prints it (= feedback). Not needed when the Stop hook is set (it hands feedback over)
   setup | update             this machine: skill for every agent + native app | git pull DrawPad, then setup
@@ -199,23 +198,27 @@ async function makeApp(): Promise<string> {
   return `${APP}\nNative DrawPad window. Open from Spotlight "DrawPad" or the Dock; switch boards from the name at the top left.`;
 }
 
-// Adds the hooks that tell the agent about sent feedback (and hold its stop during a round). Keeps other hooks.
+// Adds the hooks that hand sent feedback to the agent. Keeps other hooks; updates old DrawPad ones (--wait).
 function init(): string {
   const f = path.join(root, '.claude', 'settings.local.json');
   let s: { hooks?: Record<string, { matcher?: string; hooks: { type: string; command: string; timeout?: number }[] }[]> } = {};
   try { s = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* new file */ }
-  const want: [string, string, number?][] = [['UserPromptSubmit', 'drawpad hook'], ['PostToolUse', 'drawpad hook'], ['Stop', 'drawpad hook --wait 1800', 1860]];
+  const want: [string, string, number?][] = [['UserPromptSubmit', 'drawpad hook'], ['PostToolUse', 'drawpad hook'], ['Stop', 'drawpad hook']];
   const added: string[] = [];
+  let updated = 0;
   s.hooks ??= {};
-  for (const [ev, command, timeout] of want) {
+  for (const [ev, command] of want) {
     const list = (s.hooks[ev] ??= []);
-    if (list.some(g => g.hooks.some(h => h.command.startsWith('drawpad hook')))) continue;
-    list.push({ hooks: [{ type: 'command', command, ...(timeout ? { timeout } : {}) }] });
+    const mine = list.flatMap(g => g.hooks).filter(h => h.command.startsWith('drawpad hook'));
+    for (const h of mine) if (h.command !== command) { h.command = command; delete h.timeout; updated++; }
+    if (mine.length) continue;
+    list.push({ hooks: [{ type: 'command', command }] });
     added.push(ev);
   }
-  if (added.length) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(s, null, 2) + '\n'); }
+  if (added.length || updated) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(s, null, 2) + '\n'); }
   ensureDirs(root);
-  return (added.length ? `hooks added (${added.join(', ')}) to ${path.relative(root, f)}; they apply from the next session` : 'hooks already set') +
+  return (added.length ? `hooks added (${added.join(', ')}) to ${path.relative(root, f)}; they apply from the next session`
+    : updated ? `hooks updated in ${path.relative(root, f)}; they apply from the next session` : 'hooks already set') +
     '\nnext: drawpad open (shows the board to the human)';
 }
 
@@ -320,35 +323,26 @@ async function main() {
     }
     case 'archive': case 'restore': return out(await op({ op: verb, id: pos[0] }));
     case 'hook': {
-      // Claude Code hook (reads the board file directly: fast, never starts a server, silent when nothing waits).
-      // UserPromptSubmit: a line of context. PostToolUse: the same line, once per change (no repeats every call).
-      // Stop: keeps the agent going while sent feedback waits; --wait S holds the stop up to S seconds for a Send.
+      // Claude Code hook (reads the board file directly: fast, silent when nothing waits).
+      // PostToolUse: a line of context, once per change (no repeats every call).
+      // Stop: hands over feedback sent while the agent was working (so it carries on); never holds the turn open.
+      // UserPromptSubmit: the human messaged the agent, so the waiting feedback itself goes in with the message.
+      // (--wait is accepted for old settings and ignored: holding the stop looked like a busy session in the app.)
       if (!findRoot()) return;
       let ev: { hook_event_name?: string; stop_hook_active?: boolean } = {};
       if (!process.stdin.isTTY) try { ev = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { /* manual run */ }
       const line = () => hookLine(new Store(root).pending(false, str('section')));
       const act = (s: string) => { try { fs.writeFileSync(path.join(paths(root).dir, 'activity'), `${s} ${Date.now()}`); } catch { /* board view only */ } };
+      // The feedback itself (through the server, the board's single writer; marks it delivered).
+      const feedback = async (l: string) => { try { const fb = await api('/api/feedback', { section: str('section') }); return fb && fb !== 'no new feedback' ? 'DrawPad feedback (already marked read):\n' + fb : ''; } catch { return l; } };
       if (ev.hook_event_name === 'Stop') {
         // No stop_hook_active guard: this only continues the agent when there is real sent feedback, and handing it
         // over marks it delivered, so it can't loop; a back-and-forth (reply, reply…) keeps flowing.
-        let l = line();
-        // Only hold the stop for the human while a DrawPad round is on: the agent used drawpad in the last
-        // 15 minutes and the board is open in a window. Otherwise the agent goes idle as usual.
-        let wait = num('wait') ?? 0;
-        if (wait && !l) {
-          let used = 0; try { used = Number(fs.readFileSync(path.join(paths(root).dir, 'agent-used'), 'utf8')); } catch { /* never */ }
-          let viewers = 0;
-          try { const { port } = JSON.parse(fs.readFileSync(paths(root).server, 'utf8')); viewers = (await ping(port) as { viewers?: number } | null)?.viewers ?? 0; } catch { /* no server */ }
-          if (Date.now() - used > 15 * 60_000 || !viewers) wait = 0;
-        }
-        act(l ? 'working' : wait ? 'waiting' : 'idle');
-        for (const until = Date.now() + wait * 1000; !l && Date.now() < until; l = line()) await new Promise(r => setTimeout(r, 2000));
+        const l = line();
         if (!l) { act('idle'); return; }
         act('working');
-        // The feedback itself (through the server, the board's single writer): nothing to fetch, nothing to race.
-        let fb = l;
-        try { fb = await api('/api/feedback', { section: str('section') }); } catch { /* fall back to the pointer line */ }
-        if (fb && fb !== 'no new feedback') process.stdout.write(JSON.stringify({ decision: 'block', reason: 'DrawPad feedback (already marked read):\n' + fb }));
+        const fb = await feedback(l);
+        if (fb) process.stdout.write(JSON.stringify({ decision: 'block', reason: fb }));
         return;
       }
       if (ev.hook_event_name) act('working'); // UserPromptSubmit / PostToolUse: the agent is busy
@@ -361,6 +355,7 @@ async function main() {
         if (l) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: l } }));
         return;
       }
+      if (ev.hook_event_name === 'UserPromptSubmit' && l) return out(await feedback(l));
       return out(l);
     }
     case 'wait': { // in 4-minute slices: Node's fetch drops a response that stays silent for 5 minutes

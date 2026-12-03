@@ -438,7 +438,7 @@ function status() {
   const waiting = active().filter(i => i.createdBy === 'human' && !i.delivered && i.kind !== 'arrow' && isSent(i.sent)).length +
     active().reduce((n, i) => n + (i.comment?.thread.filter(t => t.by === 'human' && !t.delivered && isSent(t.sent)).length ?? 0), 0);
   if (lastWaiting > 0 && waiting < lastWaiting) hint('Agent read your feedback ✓');
-  lastWaiting = waiting;
+  lastWaiting = waiting; pill();
   const held = unsent();
   setHTML($('#proj'), `${esc(board!.name)} ▾`);
   setHTML($('#send'), held ? `Send to agent · ${held} <span>⌘↩</span>` : 'Nothing new to send');
@@ -1134,14 +1134,21 @@ view$.addEventListener('scroll', () => { view$.scrollTop = 0; view$.scrollLeft =
 let first = true;
 const events = new EventSource('/api/events');
 // Agent activity from the hooks: "working" fades after 90s without news (the agent may have been interrupted).
-let actT = 0;
-events.addEventListener('activity', e => {
-  const [state, ts] = String((e as MessageEvent).data).split(' '), a = $('#agent'), age = Date.now() - Number(ts);
-  clearTimeout(actT);
-  const show = (cls: string, text: string) => { a.className = cls; a.textContent = text; a.hidden = false; };
-  if (state === 'working' && age < 90_000) { show('working', 'Agent working'); actT = window.setTimeout(() => (a.hidden = true), 90_000 - age); }
-  else if (state === 'waiting') show('waiting', 'Agent waiting for you');
+// Sent feedback reaches the agent with the human's next chat message (or when its current turn ends), so
+// while it's idle with feedback waiting, the pill says to message it.
+let actT = 0, agentWorking = false;
+function pill() {
+  const a = $('#agent'), show = (cls: string, text: string, title = '') => { a.className = cls; a.textContent = text; a.title = title; a.hidden = false; };
+  if (agentWorking) show('working', 'Agent working');
+  else if (lastWaiting > 0) show('waiting', 'Sent · message the agent', 'The agent gets your feedback with your next message in its chat (any message, e.g. "go")');
   else a.hidden = true;
+}
+events.addEventListener('activity', e => {
+  const [state, ts] = String((e as MessageEvent).data).split(' '), age = Date.now() - Number(ts);
+  clearTimeout(actT);
+  agentWorking = state === 'working' && age < 90_000;
+  if (agentWorking) actT = window.setTimeout(() => { agentWorking = false; pill(); }, 90_000 - age);
+  pill();
 });
 events.onmessage = async e => {
   if (board && Number(e.data) === board.revision && !first) return;

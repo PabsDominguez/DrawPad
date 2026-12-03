@@ -16,7 +16,7 @@ notes and frames, then press **Send to agent**. You read that as compact text. O
    `add image shot.png`, `add text "note"`, `add --many items.json`. Same `--key` again = new version.
    Read the result line: it reports checks (cut text, contrast, broken images) and placement.
 2. `drawpad open` once so they see it (opens/raises the window).
-3. Their feedback arrives through the hooks (or `drawpad feedback`): comments with the element under the pin,
+3. Their feedback arrives through the hooks with their next message (or `drawpad feedback`): comments with the element under the pin,
    drawings, replies. Act on it, then `drawpad done <comment>` or `drawpad reply <comment> "..."` so they
    know. Comments have no type; read the text.
 4. `drawpad board` = terse view of what's there; `drawpad outline <key>` = a design's text and positions.

@@ -49,10 +49,11 @@ is client-side and covers their own actions.
    hasn't answered are listed again in full ("still waiting on you") until it replies or marks them done.
 4. The agent answers with `done` / `reply`; the human sees it on the card and resolves.
 
-Hooks (Claude Code): one line on UserPromptSubmit/PostToolUse when sent feedback waits; Stop blocks with the
-feedback itself, and with `--wait` holds for the next Send only during a round (DrawPad used in the last 15
-minutes and the board open). The hooks also write the agent's activity (`working | waiting | idle`) for the
-board's pill.
+Hooks (Claude Code): UserPromptSubmit hands over the sent feedback itself with the human's message; PostToolUse
+adds one line when feedback is sent mid-turn; Stop blocks with the feedback if it was sent while the agent
+worked. Nothing holds the turn open waiting for a Send (that looked like a busy session in Claude Desktop): the
+human sends, then messages the agent. The hooks also write the agent's activity (`working | idle`) for the
+board's pill, which says "Sent · message the agent" while sent feedback waits.
 
 ## What the agent reads (cost rules)
 

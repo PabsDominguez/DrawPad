@@ -242,7 +242,23 @@ try {
     try { process.kill(JSON.parse(fs.readFileSync(path.join(stray, '.drawpad', 'server.json'), 'utf8')).pid); } catch { /* gone */ }
     fs.rmSync(stray, { recursive: true, force: true }); }
   { const r1 = dp('init'), r2 = dp('init'), h = JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'settings.local.json'), 'utf8')).hooks;
-    check('init adds hooks once', r1.startsWith('hooks added') && r2.startsWith('hooks already') && h.Stop.length === 1 && h.Stop[0].hooks[0].command === 'drawpad hook --wait 1800', r1); }
+    check('init adds hooks once', r1.startsWith('hooks added') && r2.startsWith('hooks already') && h.Stop.length === 1 && h.Stop[0].hooks[0].command === 'drawpad hook' && !h.Stop[0].hooks[0].timeout, r1);
+    // Old setups held the stop (--wait 1800); init switches them to the plain hook.
+    const sf = path.join(dir, '.claude', 'settings.local.json');
+    fs.writeFileSync(sf, JSON.stringify({ hooks: { ...h, Stop: [{ hooks: [{ type: 'command', command: 'drawpad hook --wait 1800', timeout: 1860 }] }] } }));
+    const r3 = dp('init'), h3 = JSON.parse(fs.readFileSync(sf, 'utf8')).hooks;
+    check('init updates old --wait hook', r3.startsWith('hooks updated') && h3.Stop[0].hooks[0].command === 'drawpad hook' && !h3.Stop[0].hooks[0].timeout, r3); }
+  { // Hooks: Stop never holds the turn; the human's next message carries the sent feedback itself.
+    const hook = ev => execFileSync(process.execPath, [BIN, 'hook', '--wait', '1800'], { cwd: dir, encoding: 'utf8', input: JSON.stringify({ hook_event_name: ev }) });
+    const t0 = Date.now(), s0 = hook('Stop');
+    check('Stop hook returns at once when nothing was sent', s0 === '' && Date.now() - t0 < 5000, s0);
+    await post({ op: 'comment', target: 'web', text: 'make it blue', point: [0.2, 0.2], by: 'human' }); await post({ op: 'release' }); await sleep(800);
+    check('pill says to message the agent', await ev(`document.querySelector('#agent').textContent === 'Sent · message the agent' && !document.querySelector('#agent').hidden`));
+    const u = hook('UserPromptSubmit');
+    check('message hands over the feedback', u.startsWith('DrawPad feedback') && u.includes('make it blue'), u);
+    check('then nothing is left waiting', hook('UserPromptSubmit') === '');
+    await sleep(800);
+    check('pill leaves once delivered', await ev(`document.querySelector('#agent').hidden || document.querySelector('#agent').textContent === 'Agent working'`)); }
   check('existing board not announced', !dp('add', 'text', 'y', '--key', 'nn', '--no-push', '--at', '9000,9000').includes('new board'));
   check('no page errors', errs.length === 0, errs);
 } catch (e) { console.log('FAIL crashed:', e.message); failed++; }
