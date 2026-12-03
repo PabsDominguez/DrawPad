@@ -1084,6 +1084,7 @@ document.addEventListener('keydown', e => {
   if (k === ' ') { e.preventDefault(); if (!space) { space = true; view$.classList.add('hand'); } return; }
   if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); (e.shiftKey ? redoLast() : undoLast()).catch(() => {}); return; }
   if ((e.metaKey || e.ctrlKey) && k === 'a') { e.preventDefault(); select(visible().map(i => i.id)); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); togglePanels(); return; }
   if (e.metaKey || e.ctrlKey) return;
   if (e.shiftKey && e.code === 'Digit1') fitAll();
   else if (e.shiftKey && e.code === 'Digit0') zoomTo(1);
@@ -1202,7 +1203,8 @@ function commentsPanel() {
 }
 document.addEventListener('click', e => {
   const t = e.target as HTMLElement;
-  if (t.closest('#cbtn')) { document.body.classList.toggle('cp'); localStorage.setItem('cp', document.body.classList.contains('cp') ? '1' : ''); commentsPanel(); return; }
+  if (t.closest('#cbtn')) { setPanels(!document.body.classList.contains('nol'), !document.body.classList.contains('cp')); return; }
+  if (t.closest('#lbtn')) { setPanels(document.body.classList.contains('nol'), document.body.classList.contains('cp')); return; }
   const r = t.closest('#cpanel [data-c]') as HTMLElement | null;
   if (!r) return;
   if (r.dataset.c === 'resolved') { showResolved = !showResolved; return commentsPanel(); }
@@ -1215,6 +1217,24 @@ document.addEventListener('click', e => {
   if (closed(c)) toggleOpen(c); else render();
 });
 if (localStorage.getItem('cp')) document.body.classList.add('cp');
+if (localStorage.getItem('nol')) document.body.classList.add('nol');
+
+// ---------- panels ----------
+// Left sidebar (outline) and right comments panel. ⌘\ hides both and brings back what was open (Figma's
+// "hide UI"); the toolbar stays. Opening/closing the left one shifts the view so the canvas stays put on screen.
+let panelStash: [boolean, boolean] | null = null;
+function setPanels(left: boolean, right: boolean) {
+  const b = document.body;
+  if (left === b.classList.contains('nol')) { view.x += left ? -200 : 200; if (board) applyView(); }
+  b.classList.toggle('nol', !left); b.classList.toggle('cp', right);
+  localStorage.setItem('nol', left ? '' : '1'); localStorage.setItem('cp', right ? '1' : '');
+  commentsPanel();
+}
+function togglePanels() {
+  const l = !document.body.classList.contains('nol'), r = document.body.classList.contains('cp');
+  if (l || r) { panelStash = [l, r]; setPanels(false, false); }
+  else { const [a, c] = panelStash ?? [true, true]; panelStash = null; setPanels(a, c); }
+}
 
 $('#send').addEventListener('click', () => { sendFeedback(); });
 // ⌘↩ sends (when not typing in an editor, where it saves).

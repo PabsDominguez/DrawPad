@@ -177,6 +177,9 @@ body.cp #cpanel { display: flex; }
 #bar #cbtn { display: flex; align-items: center; gap: 6px; }
 #cbtn .badge { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
 body.cp #view { right: 290px; }
+body.nol #outline { display: none; } body.nol #view { left: 0; }
+#bar #lbtn { display: flex; align-items: center; padding: 3px 6px; height: 26px; }
+body:not(.nol) #bar #lbtn { color: var(--accent); }
 #cpanel h4 { margin: 12px 12px 0; font-size: 12px; font-weight: 600; }
 #cpanel h4 span { color: var(--dim); font-weight: 400; }
 #cpanel h4.tog { cursor: pointer; }

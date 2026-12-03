@@ -128,6 +128,7 @@ DrawPad in the last 15 minutes and the board is open); otherwise it goes idle as
 | ⌘Z / ⇧⌘Z | Undo / redo |
 | ⌫ | Delete (archived; the agent can restore) |
 | ⌘↩ | Send to agent |
+| ⌘\ | Hide / show the side panels (sidebar button top left, Comments top right toggle each) |
 | Right-click | Comment here, Text here, Frame, Copy, Paste here, Delete |
 
 You can also paste images, URLs or text anywhere, drop image files, and double-click empty space to write a card.

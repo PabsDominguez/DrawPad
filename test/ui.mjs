@@ -220,6 +220,16 @@ try {
   await ev(`document.querySelector('#cpanel [data-c="resolved"]').click()`); await sleep(300);
   await ev(`document.querySelector('#cpanel [data-c="${rc.id}"]').click()`); await sleep(600);
   check('resolved comment shown from panel', await ev(`!!document.querySelector('[data-id="${rc.id}"]')`));
+  // Panels: sidebar button hides the outline and the canvas doesn't jump; ⌘\ hides both, then brings both back.
+  { const vx = () => ev(`document.querySelector('#world').getBoundingClientRect().left`), x0 = await vx();
+    await ev(`document.querySelector('#lbtn').click()`); await sleep(200);
+    check('sidebar hides', await ev(`getComputedStyle(document.querySelector('#outline')).display === 'none' && document.querySelector('#view').getBoundingClientRect().left === 0`));
+    check('canvas stays put when sidebar hides', Math.abs((await vx()) - x0) < 1);
+    await ev(`document.querySelector('#lbtn').click()`); await sleep(200);
+    await key('\\', 'Backslash', 4); await sleep(200);
+    check('⌘\\ hides both panels', await ev(`document.body.classList.contains('nol') && !document.body.classList.contains('cp')`));
+    await key('\\', 'Backslash', 4); await sleep(200);
+    check('⌘\\ brings them back', await ev(`!document.body.classList.contains('nol') && document.body.classList.contains('cp')`)); }
   // Board switcher: menu opens (lists real projects; never clicked here), unknown roots are refused.
   await ev(`document.querySelector('#proj').click()`); await sleep(500);
   check('board menu opens', await ev(`!document.querySelector('#projmenu').hidden`));
