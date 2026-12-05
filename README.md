@@ -14,6 +14,22 @@ reads everything as short, precise text: which element your pin is on, what you 
                                                                    el: header h1 32px "Welcome" …"
 ```
 
+![A DrawPad board: three onboarding designs from the agent, the human's pinned comments and a drawing, the agent's reply and "Done by agent", and the Comments panel](docs/board-dark.png)
+
+What the agent reads for that round (`drawpad feedback`):
+
+```
+c-6 on onboard-b v1 @0.22,0.32: Love this direction. Can the route card also show when to start?
+c-8 on onboard-a v1 @0.50,0.30: Feels like night mode. Too dark for a daytime app?
+c-10 on onboard-c v1 @0.50,0.93: Ask this after sign-up, not before
+m-12 ellipse on onboard-b 8,152 234x76px
+```
+
+<details><summary>Light theme, side panels hidden (⌘\)</summary>
+
+![The same board in the light theme, zoomed in, with the side panels hidden](docs/board-light.png)
+</details>
+
 Why it exists: describing visual feedback in a chat is slow, and having an agent look at screenshots is
 expensive. DrawPad keeps the loop visual for the human and textual for the agent.
 
