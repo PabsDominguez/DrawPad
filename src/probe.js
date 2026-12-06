@@ -42,12 +42,42 @@ function measure(d) {
 }
 
 // Legibility checks; each returns at most a few examples so the agent's report stays short.
+// Tight box of an element's own text (glyphs, not the element's full width).
+function textBox(d, el) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of el.childNodes) {
+    if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+    const r = d.createRange(); r.selectNodeContents(n);
+    for (const q of r.getClientRects()) if (q.width && q.height) { x0 = Math.min(x0, q.left); y0 = Math.min(y0, q.top); x1 = Math.max(x1, q.right); y1 = Math.max(y1, q.bottom); }
+  }
+  return x1 > x0 ? { x0, y0, x1, y1 } : null;
+}
+// Text running into other text or into a control (button, link, field). Ignores nesting and the small
+// overlap of tight line spacing.
+function overlaps(d, texts, controls) {
+  const out = [], hitBox = (a, b) => {
+    const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+    return w >= 4 && h > 0.25 * Math.min(a.y1 - a.y0, b.y1 - b.y0);
+  };
+  const nested = (a, b) => a.contains(b) || b.contains(a);
+  const name = x => `${sel(x.el)}${x.t ? ` "${x.t.slice(0, 20)}"` : ''}`;
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) if (!nested(texts[i].el, texts[j].el) && hitBox(texts[i].r, texts[j].r)) out.push(`${name(texts[i])} × ${name(texts[j])}`);
+    for (const c of controls) if (!nested(texts[i].el, c.el) && hitBox(texts[i].r, c.r)) out.push(`${name(texts[i])} × ${name(c)}`);
+  }
+  return [...new Set(out)]; // a control with its own text is met both as text and as a control
+}
+
 function checks(d) {
-  const cut = [], tiny = [], low = [], tap = [];
+  const cut = [], tiny = [], low = [], tap = [], texts = [], controls = [];
   for (const el of d.body.querySelectorAll('*')) {
     if (!visible(d, el) || el.closest('[data-drawpad-ignore]')) continue; // deliberate: the agent opted out
     const s = css(d, el), t = ownText(el);
+    if (/^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || (el.tagName === 'A' && el.hasAttribute('href')) || el.getAttribute('role') === 'button' || el.hasAttribute('data-tap')) {
+      const r = el.getBoundingClientRect(); controls.push({ el, t: (el.innerText || '').trim(), r: { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom } });
+    }
     if (t) {
+      const r = textBox(d, el); if (r) texts.push({ el, t, r });
       if ((el.scrollWidth > el.clientWidth + 1 && s.overflowX !== 'visible') || (el.scrollHeight > el.clientHeight + 1 && s.overflowY !== 'visible' && s.overflowY !== 'auto' && s.overflowY !== 'scroll'))
         cut.push(`${sel(el)} "${t.slice(0, 30)}"`);
       const fs = parseFloat(s.fontSize);
@@ -64,7 +94,7 @@ function checks(d) {
   }
   const few = (a, label) => a.length ? [`${label} (${a.length}): ${a.slice(0, 3).join('; ')}${a.length > 3 ? '; …' : ''}`] : [];
   const broken = [...d.images].filter(i => i.complete && !i.naturalWidth).map(i => (i.getAttribute('src') || '').slice(0, 60));
-  return [...few(broken, 'images failed to load'), ...few(cut, 'text cut off'), ...few(tiny, 'text under 11px'), ...few(low, 'low contrast'), ...few(tap, 'tap target under 44'), ];
+  return [...few(broken, 'images failed to load'), ...few(overlaps(d, texts, controls), 'overlapping'), ...few(cut, 'text cut off'), ...few(tiny, 'text under 11px'), ...few(low, 'low contrast'), ...few(tap, 'tap target under 44'), ];
 }
 
 // What a pin at (x, y) CSS px points at.

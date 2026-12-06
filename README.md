@@ -238,7 +238,7 @@ drawpad add html design/landing.html --key landing --width 1280
   the live page.
 - Relative links (CSS, fonts, images) load from the project, so designs can share one stylesheet or real
   design tokens instead of repeating them.
-- **Checks** after every render: content cut at the frame, fonts that failed to load, cut-off text, text under
+- **Checks** after every render: content cut at the frame, fonts that failed to load, text overlapping other text or a button/link, cut-off text, text under
   11px, contrast below WCAG AA, broken images, and elements marked `data-tap` smaller than 44×44. Re-adds only
   report new problems. Mark deliberate choices with `data-drawpad-ignore` to skip their checks.
 - `drawpad outline <key>` lists the visible text with positions and sizes, so the agent can verify content and

@@ -14,7 +14,7 @@ const HELP = `drawpad: shared visual board for a human and an agent
       html: your .html/.svg file (any design); --width = CSS width (default 1280, then kept),
       height = full page unless --height (then kept). Edit the file, re-add same key = new version.
       Link project files (css, fonts, images) by relative path; don't embed base64.
-      Result: problems (clipping, fonts, cut text, <11px, contrast, data-tap <44) or "checks ok"; a re-add
+      Result: problems (clipping, fonts, overlaps, cut text, <11px, contrast, data-tap <44) or "checks ok"; a re-add
       only lists new ones. data-drawpad-ignore on an element skips its checks (deliberate choices)
   outline <key> [--boxes]                 a design's visible text (x,y wxh size [b] text); --boxes adds
                                           images and visible boxes [selector bg]
