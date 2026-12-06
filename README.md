@@ -144,7 +144,7 @@ feedback waits for your next message.
 | ⌘Z / ⇧⌘Z | Undo / redo |
 | ⌫ | Delete (archived; the agent can restore) |
 | ⌘↩ | Send to agent |
-| ⌘\ | Hide / show the side panels (sidebar button top left, Comments top right toggle each) |
+| ⌘\ | Hide / show the side panels (sidebar button top left, Comments top right toggle each; drag the sidebar edge to resize it) |
 | Right-click | Comment here, Text here, Frame, Copy, Paste here, Delete |
 
 You can also paste images, URLs or text anywhere, drop image files, and double-click empty space to write a card.
@@ -156,11 +156,13 @@ You can also paste images, URLs or text anywhere, drop image files, and double-c
 - Comments have no type to choose: write what you mean, the agent reads the text.
 - The agent receives the element under your pin (on designs), the comment's position, and a crop of the image
   with your pin and drawings on it when it needs to see it.
-- **Comments panel** (top right): every comment grouped as *Not sent yet*, *For you* (the agent replied or
-  finished), *With the agent* and *Resolved*. Click one to jump to it. The **Show on canvas** switch hides all
+- **Comments panel** (top right): every comment grouped as *Not sent yet*, *Agent replied* (the agent replied or
+  finished), *With the agent* and *Resolved*. Click one to jump to it. The badge on the Comments button counts
+  only replies you haven't opened; resolving is optional tidying, nothing waits on it. The **Show on canvas** switch hides all
   comments from the canvas. **Send to agent** lives at the bottom of the panel, which opens by itself when you
   have something to send.
 - Resolved comments leave the canvas but stay in the panel (click one to see it again; Reopen brings it back).
+  **Clear** on the Resolved header deletes them all at once (⌘Z undoes).
 
 ### Drawing
 

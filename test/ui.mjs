@@ -230,6 +230,28 @@ try {
     check('⌘\\ hides both panels', await ev(`document.body.classList.contains('nol') && !document.body.classList.contains('cp')`));
     await key('\\', 'Backslash', 4); await sleep(200);
     check('⌘\\ brings them back', await ev(`!document.body.classList.contains('nol') && document.body.classList.contains('cp')`)); }
+  // Sidebar resizes by dragging its edge; the canvas stays put; double-click resets.
+  { const vx = () => ev(`document.querySelector('#world').getBoundingClientRect().left`), x0 = await vx(), g = await box('#lgrip');
+    await drag([g.cx, 300], [g.cx + 100, 300]);
+    check('sidebar resizes', Math.abs(await ev(`document.querySelector('#outline').getBoundingClientRect().width`) - 300) < 3 && Math.abs(await ev(`document.querySelector('#view').getBoundingClientRect().left`) - 300) < 3);
+    check('canvas stays put when sidebar resizes', Math.abs((await vx()) - x0) < 2, [x0, await vx()]);
+    const g2 = await box('#lgrip'); await mouse('mousePressed', g2.cx, 300); await mouse('mouseReleased', g2.cx, 300);
+    await cmd('Input.dispatchMouseEvent', { type: 'mousePressed', x: g2.cx, y: 300, button: 'left', buttons: 1, clickCount: 2 });
+    await cmd('Input.dispatchMouseEvent', { type: 'mouseReleased', x: g2.cx, y: 300, button: 'left', buttons: 0, clickCount: 2 }); await sleep(300);
+    check('double-click resets sidebar width', Math.abs(await ev(`document.querySelector('#outline').getBoundingClientRect().width`) - 200) < 3); }
+  // A section clicked in the sidebar is selected and its row highlighted.
+  { const sid = (await board()).sections.find(s => s.title === 'Screens').id;
+    await ev(`document.querySelector('#outline [data-key="${sid}"]').click()`); await sleep(300);
+    check('sidebar row highlights the selected section', await ev(`document.querySelector('#outline [data-key="${sid}"]').classList.contains('on') && !!document.querySelector('.section.sel')`));
+    await key('Escape', 'Escape'); await sleep(200);
+    check('highlight clears with the selection', await ev(`!document.querySelector('#outline .on')`)); }
+  // Clear removes every resolved comment in one undoable step.
+  { const nRes = async () => (await board()).items.filter(i => i.comment?.status === 'resolved' && i.state === 'active').length, before = await nRes();
+    await ev(`document.querySelector('#cpanel [data-c="clear"]').click()`); await sleep(600);
+    check('Clear removes resolved comments', before > 0 && (await nRes()) === 0 && !(await ev(`document.querySelector('#cpanel [data-c="resolved"]')`)), before);
+    await key('z', 'KeyZ', 4); await sleep(600);
+    check('undo brings resolved comments back', (await nRes()) === before); }
+  check('top bar: no Fit button, theme sits by Comments', await ev(`!document.querySelector('#fit') && document.querySelector('#theme').nextElementSibling.id === 'cbtn'`));
   // Board switcher: menu opens (lists real projects; never clicked here), unknown roots are refused.
   await ev(`document.querySelector('#proj').click()`); await sleep(500);
   check('board menu opens', await ev(`!document.querySelector('#projmenu').hidden`));

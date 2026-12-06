@@ -413,7 +413,7 @@ function outline() {
     const n = solid().filter(i => ids.has(i.id) && !i.comment).length;
     const c = comments.filter(i => ids.has(i.comment!.target!)).length;
     const u = solid().filter(i => ids.has(i.id) && i.createdBy === 'agent' && !i.seenByHuman).length;
-    return `<div data-key="${key}"><span class="name">${esc(title)}</span>${c ? `<span class="c" title="open comments">${c}</span>` : ''}${u ? `<span class="u" title="new from the agent">${u}</span>` : ''}<span class="n">${n}</span></div>`;
+    return `<div data-key="${key}"${key === selSec ? ' class="on"' : ''}><span class="name" title="${esc(title)}">${esc(title)}</span>${c ? `<span class="c" title="open comments">${c}</span>` : ''}${u ? `<span class="u" title="new from the agent">${u}</span>` : ''}<span class="n">${n}</span></div>`;
   };
   let html = `<div data-key="*"><b>All</b><span class="n">${solid().filter(i => !i.comment).length}</span></div>`;
   for (const s of b.sections) html += row(s.title, new Set(solid().filter(i => i.section === s.id).map(i => i.id)), s.id);
@@ -1102,7 +1102,6 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keyup', e => { if (e.key === ' ') { space = false; view$.classList.remove('hand'); } });
 addEventListener('blur', () => { space = false; view$.classList.remove('hand'); });
 document.querySelectorAll<HTMLElement>('[data-tool]').forEach(b => (b.onclick = () => setTool(b.dataset.tool as typeof tool)));
-$('#fit').onclick = fitAll;
 $('#zpct').onclick = () => zoomTo(1);
 $('#zin').onclick = () => zoomTo(Math.min(4, view.z * 1.25));
 $('#zout').onclick = () => zoomTo(Math.max(0.03, view.z / 1.25));
@@ -1119,7 +1118,7 @@ $('#outline').addEventListener('click', e => {
   const k = d.dataset.key!;
   if (k === '*') return fitAll();
   if (k === '~') return fit(bbox(solid().filter(i => !board!.sections.some(s => s.id === i.section))));
-  const s = board.sections.find(x => x.id === k); if (s) fit(sectionRect(s));
+  const s = board.sections.find(x => x.id === k); if (s) { fit(sectionRect(s)); select([], s.id); }
 });
 $('#outline').addEventListener('dblclick', e => {
   const d = (e.target as HTMLElement).closest('[data-key]') as HTMLElement | null;
@@ -1195,8 +1194,10 @@ function commentsPanel() {
   const held = open.filter(c => readState(c) === 'not sent yet'), waiting = open.filter(c => !held.includes(c));
   const done = cs.filter(c => c.comment!.status === 'resolved');
   const held2 = unsent();
-  setHTML($('#cbtn'), `Comments${held2 ? `<b class="badge send">${held2} to send</b>` : needs.length ? `<b class="badge">${needs.length} for you</b>` : ''}`);
-  $('#cbtn').classList.toggle('hot', needs.length > 0 || held2 > 0);
+  // The badge only counts replies not opened yet: a reply you've read needs nothing (resolving is optional tidying).
+  const fresh = needs.filter(c => !c.seenByHuman).length;
+  setHTML($('#cbtn'), `Comments${held2 ? `<b class="badge send">${held2} to send</b>` : fresh ? `<b class="badge">${fresh} new</b>` : ''}`);
+  $('#cbtn').classList.toggle('hot', fresh > 0 || held2 > 0);
   if (!document.body.classList.contains('cp')) return;
   const row = (c: Item) => {
     const k = c.comment!, t = byId.get(k.target!), n = k.thread.length;
@@ -1204,8 +1205,8 @@ function commentsPanel() {
       `<span class="ct">${esc(cur(c).text ?? '')}</span><span class="cm2">${esc(t?.title ?? t?.key ?? '')}${n ? ` · ${n} repl${n > 1 ? 'ies' : 'y'}` : ''}${c.createdBy === 'agent' ? ' · agent' : ''}${k.status === 'open' ? ` · ${readState(c)}` : ''}</span></div>`;
   };
   const group = (title: string, list: Item[], note: string) => list.length ? `<h4>${title} <span>${list.length}</span></h4><p class="cn">${note}</p>${list.map(row).join('')}` : '';
-  setHTML($('#clist'), `<div class="ceye" data-c="eye" title="Show or hide comments on the canvas">Show on canvas<span class="sw${hideComments ? '' : ' on'}"></span></div>` + group('Not sent yet', held, 'press Send to agent (⌘↩) when you are done') + group('For you', needs, 'agent replied or marked done') + group('With the agent', waiting, 'sent, not answered yet') +
-    (done.length ? `<h4 class="tog" data-c="resolved">Resolved <span>${done.length}</span> ${showResolved ? '▾' : '▸'}</h4>${showResolved ? done.map(row).join('') : ''}` : '') +
+  setHTML($('#clist'), `<div class="ceye" data-c="eye" title="Show or hide comments on the canvas">Show on canvas<span class="sw${hideComments ? '' : ' on'}"></span></div>` + group('Not sent yet', held, 'press Send to agent (⌘↩) when you are done') + group('Agent replied', needs, 'reply, resolve, or just leave them') + group('With the agent', waiting, 'sent, not answered yet') +
+    (done.length ? `<h4 class="tog" data-c="resolved">Resolved <span>${done.length}</span> ${showResolved ? '▾' : '▸'}<button class="clear" data-c="clear" title="Delete all resolved comments (⌘Z to undo)">Clear</button></h4>${showResolved ? done.map(row).join('') : ''}` : '') +
     (cs.length ? '' : '<p class="cn">No comments yet. Press C and click a screen.</p>'));
 }
 document.addEventListener('click', e => {
@@ -1215,6 +1216,7 @@ document.addEventListener('click', e => {
   const r = t.closest('#cpanel [data-c]') as HTMLElement | null;
   if (!r) return;
   if (r.dataset.c === 'resolved') { showResolved = !showResolved; return commentsPanel(); }
+  if (r.dataset.c === 'clear') return clearResolved();
   if (r.dataset.c === 'eye') { hideComments = !hideComments; localStorage.setItem('hidecm', hideComments ? '1' : ''); shownId = ''; render(); return commentsPanel(); }
   const c = byId.get(r.dataset.c!); if (!c) return;
   const tg = byId.get(c.comment!.target!);
@@ -1223,6 +1225,13 @@ document.addEventListener('click', e => {
   sel = new Set([c.id]); shownId = c.id;
   if (closed(c)) toggleOpen(c); else render();
 });
+// Resolved comments go away in one undoable step (archived, like Delete).
+function clearResolved() {
+  const ids = active().filter(i => i.comment?.status === 'resolved').map(i => i.id); if (!ids.length) return;
+  act({ op: 'batch', ops: ids.map(id => ({ op: 'archive', id })) }, { op: 'batch', ops: ids.map(id => ({ op: 'restore', id })) });
+  ids.forEach(id => sel.delete(id)); if (ids.includes(shownId)) shownId = '';
+  hint(`Cleared ${ids.length} resolved comment${ids.length > 1 ? 's' : ''} · ⌘Z to undo`);
+}
 if (localStorage.getItem('cp')) document.body.classList.add('cp');
 if (localStorage.getItem('nol')) document.body.classList.add('nol');
 
@@ -1230,9 +1239,24 @@ if (localStorage.getItem('nol')) document.body.classList.add('nol');
 // Left sidebar (outline) and right comments panel. ⌘\ hides both and brings back what was open (Figma's
 // "hide UI"); the toolbar stays. Opening/closing the left one shifts the view so the canvas stays put on screen.
 let panelStash: [boolean, boolean] | null = null;
+// The left sidebar is resizable (long page names): drag its edge; double-click resets. The canvas stays put.
+let lw = Number(localStorage.getItem('lw')) || 200;
+const setLw = (w: number) => {
+  w = Math.round(Math.min(480, Math.max(150, w)));
+  view.x -= w - lw; lw = w; document.body.style.setProperty('--lw', w + 'px');
+  if (board) applyView();
+};
+document.body.style.setProperty('--lw', lw + 'px');
+$('#lgrip').addEventListener('pointerdown', e => {
+  const g = e.currentTarget as HTMLElement; g.setPointerCapture(e.pointerId); g.classList.add('drag');
+  const mv = (m: PointerEvent) => setLw(m.clientX);
+  g.addEventListener('pointermove', mv);
+  g.addEventListener('pointerup', () => { g.removeEventListener('pointermove', mv); g.classList.remove('drag'); localStorage.setItem('lw', String(lw)); }, { once: true });
+});
+$('#lgrip').addEventListener('dblclick', () => { setLw(200); localStorage.removeItem('lw'); });
 function setPanels(left: boolean, right: boolean) {
   const b = document.body;
-  if (left === b.classList.contains('nol')) { view.x += left ? -200 : 200; if (board) applyView(); }
+  if (left === b.classList.contains('nol')) { view.x += left ? -lw : lw; if (board) applyView(); }
   b.classList.toggle('nol', !left); b.classList.toggle('cp', right);
   localStorage.setItem('nol', left ? '' : '1'); localStorage.setItem('cp', right ? '1' : '');
   commentsPanel();
