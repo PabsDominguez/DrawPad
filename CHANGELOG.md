@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.0 (2026-12-06)
+
+Better designs from agents, and a session that no longer looks busy while it waits for you.
+
+- **Design process for agents** (in the skill): find what the project already has (`DESIGN.md`, tokens, CSS,
+  components, copy), put a brief on the board first, plan options that differ in idea, use real content and
+  the hard states, explain each option in a note, look and critique against the brief, rethink after feedback
+  and suggest `DESIGN.md` additions. DrawPad adds no templates or taste of its own.
+- **Note cards:** `--note` on a design now shows as a card under it (kept until a new note; it follows the
+  design when it grows). Change only the note with `drawpad add text "..." --key <key>-note`.
+- **`drawpad look`:** a small JPG of one design, or of a whole section as laid out (`--section S`), so the
+  agent can judge its work once before showing it (~1s, rendered by the server's warm Chrome).
+- **New check:** text overlapping other text or a button/link.
+- **Feedback without a held turn:** the Stop hook no longer waits up to 30 minutes for a Send (that made the
+  session look busy in Claude Desktop). Press Send, then message the agent; your feedback goes in with the
+  message, no extra tool call. Feedback sent while the agent works still reaches it before it stops. The pill
+  says "Sent · message the agent". `drawpad init` updates old hooks; the old `--wait` is ignored.
+- **Board:** hide/show the sidebar and the comments panel (⌘\ hides both); resizable sidebar; Clear resolved
+  comments in one step; "Agent replied" group with a badge for new replies only; theme toggle next to Comments.
+- **Fixes:** `--height` is remembered on re-add like `--width`; one-off renders from the CLI no longer stay
+  alive 20s after finishing.
+- README: screenshots and what the agent reads for a round.
+
+Upgrade: `drawpad update`, then start a new agent session. In each project, `drawpad init` once tidies the hooks.
+
 ## 0.1.0 (2026-11-29)
 
 First public version.
