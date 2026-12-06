@@ -28,7 +28,8 @@ const HELP = `drawpad: shared visual board for a human and an agent
   drop <key> [--version N]                remove one version (default latest)
   feedback [--since REV] [--crops] [--json] [--section S]   sent human feedback, marks it delivered;
       --section: only feedback about that section (boards shared by several agents)
-  look <key>                              path of a design's render at 1x (jpg): look once before showing it
+  look <key> | --section S                small jpg of a design's render at 1x, or of a whole section as laid
+                                          out (does the set work together?): open it to judge before showing
   crop <comment>                          path of a comment's crop png
   reply <comment> "text"     done <comment> [--artifact K]
   arrow <from> <to> [--point x,y] [--label L]   pin a note to a spot: add text, then arrow it to an image --point 0..1
@@ -308,14 +309,9 @@ async function main() {
     case 'title': return out(await op({ op: 'edit', id: pos[0], title: pos.slice(1).join(' '), by: 'agent' }));
     case 'outline': return out(await api('/api/outline?key=' + encodeURIComponent(pos[0] ?? '') + (fl.boxes ? '&boxes=1' : '')));
     case 'feedback': return out(await api('/api/feedback', { since: num('since'), crops: !!fl.crops, json: !!fl.json, section: str('section') }));
-    case 'look': { // a design's render at 1x (max 800 wide) as JPEG: one cheap look to judge it before showing it
-      const b = JSON.parse(await api('/api/board'));
-      const it = b.items.find((i: { key: string; id: string }) => i.key === pos[0] || i.id === pos[0]);
-      const v = it?.versions.at(-1);
-      if (!v?.asset) fail(`no image for ${pos[0]}`);
-      const src = path.join(paths(root).assets, v.asset), dst = src.replace(/\.[^.]+$/, '') + '.look.jpg';
-      if (!fs.existsSync(dst)) execFileSync('sips', ['--resampleWidth', String(Math.min(800, v.cw ?? Math.round(v.pw / 2))), '-s', 'format', 'jpeg', '-s', 'formatOptions', '80', src, '--out', dst], { stdio: 'ignore' });
-      return out(path.relative(process.cwd(), dst) || dst);
+    case 'look': { // small JPG to judge work before showing it (the server renders with its warm Chrome)
+      const q = str('section') ? 'section=' + encodeURIComponent(str('section')!) : 'key=' + encodeURIComponent(pos[0] ?? '');
+      return out(path.relative(process.cwd(), await api('/api/look?' + q)));
     }
     case 'crop': {
       const b = JSON.parse(await api('/api/board'));

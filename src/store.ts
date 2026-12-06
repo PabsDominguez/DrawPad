@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Board, By, Kind, Intent, Item, Mark, Reply, Section, Source, Version } from './types.ts';
@@ -190,6 +191,35 @@ export class Store {
       const r = await renderHtml(a.path, png, cw, h);
       return this.add({ ...a, kind: 'html', rendered: { png, ...r } });
     } finally { fs.rmSync(png, { force: true }); }
+  }
+
+  // A small JPG to look at (path): one design at 1x, or a whole section laid out as on the board.
+  async look(ref: string, section?: string): Promise<string> {
+    const jpg = (src: string, dst: string, w: number) => execFileSync('sips', ['--resampleWidth', String(w), '-s', 'format', 'jpeg', '-s', 'formatOptions', '80', src, '--out', dst], { stdio: 'ignore' });
+    if (section) {
+      const sec = this.sectionByTitle(section, false);
+      if (!sec) throw new Error(`no section "${section}"`);
+      const m = this.board.items.filter(i => i.section === sec.id && i.state === 'active' && !i.comment && (i.kind === 'image' || i.kind === 'text'));
+      if (!m.length) throw new Error('section is empty');
+      const x0 = Math.min(...m.map(i => i.x)) - 20, y0 = Math.min(...m.map(i => i.y)) - 20;
+      const W = Math.max(...m.map(i => i.x + i.w)) - x0 + 20, H = Math.max(...m.map(i => i.y + i.h)) - y0 + 20;
+      const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      const body = m.map(i => {
+        const v = i.versions.at(-1)!, pos = `left:${i.x - x0}px;top:${i.y - y0}px;width:${i.w}px;height:${i.h}px`;
+        return i.kind === 'image' && v.asset ? `<img src="${encodeURI(v.asset)}" style="position:absolute;${pos}">`
+          : `<div style="position:absolute;${pos};box-sizing:border-box;padding:10px;background:#fff;border:1px solid #ccc;font:13px/1.4 -apple-system,sans-serif;overflow:hidden">${esc(v.text ?? '')}</div>`;
+      }).join('');
+      const slug = sec.title.replace(/\W+/g, '_'), html = path.join(this.p.assets, `.look-${slug}.html`), png = path.join(this.p.assets, `.look-${slug}.png`);
+      const dst = path.join(this.p.assets, `section-${slug}.look.jpg`);
+      fs.writeFileSync(html, `<!doctype html><body style="margin:0;background:#e8e8e8;position:relative;width:${W}px;height:${H}px">${body}`);
+      try { await renderHtml(html, png, W, H); jpg(png, dst, Math.min(1000, W)); } finally { fs.rmSync(html, { force: true }); fs.rmSync(png, { force: true }); }
+      return dst;
+    }
+    const v = this.find(ref).versions.at(-1)!;
+    if (!v.asset || !v.pw) throw new Error(`no image for ${ref}`);
+    const src = path.join(this.p.assets, v.asset), dst = src.replace(/\.[^.]+$/, '') + '.look.jpg';
+    if (!fs.existsSync(dst)) jpg(src, dst, Math.min(800, v.cw ?? Math.round(v.pw / 2)));
+    return dst;
   }
 
   private async fetchTitle(it: Item, url: string) {

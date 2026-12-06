@@ -48,7 +48,7 @@ function launch(): Promise<Cdp> {
   const proc = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
     '--hide-scrollbars', '--allow-file-access-from-files', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const kill = () => { try { proc.kill(); } catch { /* gone */ } };
-  if (temp) proc.on('exit', () => fs.rmSync(profile, { recursive: true, force: true }));
+  if (temp) proc.on('exit', () => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome still writing; tmp is cleaned anyway */ } });
   process.once('exit', kill);
   return new Promise((ok, bad) => {
     let err = '';
@@ -73,7 +73,10 @@ function launch(): Promise<Cdp> {
           const id = ++n, t = setTimeout(() => { pend.delete(id); j(new Error(`Chrome did not answer ${method}`)); }, CMD_MS);
           pend.set(id, [v => { clearTimeout(t); r(v); }, e => { clearTimeout(t); j(e); }]); ws.send(JSON.stringify({ id, method, params, sessionId }));
         }),
-        once: (s, m2, ms) => new Promise((r, j) => { const w = { s, m: m2, f: r }; waits.push(w); setTimeout(() => { if (waits.includes(w)) { waits.splice(waits.indexOf(w), 1); j(new Error(`timeout waiting for ${m2}`)); } }, ms); }),
+        once: (s, m2, ms) => new Promise((r, j) => {
+          const w = { s, m: m2, f: (v: any) => { clearTimeout(t2); r(v); } }; waits.push(w);
+          const t2 = setTimeout(() => { if (waits.includes(w)) { waits.splice(waits.indexOf(w), 1); j(new Error(`timeout waiting for ${m2}`)); } }, ms);
+        }),
         close: () => { ws.close(); kill(); },
       });
       ws.onerror = () => bad(new Error('could not connect to Chrome'));

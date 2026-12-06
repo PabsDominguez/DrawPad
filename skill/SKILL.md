@@ -22,17 +22,28 @@ notes and frames, then press **Send to agent**. You read that as compact text. O
 4. `drawpad board` = terse view of what's there; `drawpad outline <key>` = a design's text and positions.
    `drawpad crop <comment>` gives the crop PNG of a comment when you need to see it.
 
-## Designing well
-- Before drawing, decide each option in one line (idea, tone, type scale, palette). Options should differ in
-  idea, not just colour. Use the project's real CSS, fonts and copy when it has them.
-- Explain each option with `--note "why, and the risk"`: a note card under it on the board (change only the
-  note: `drawpad add text "..." --key <key>-note`).
-- Before you say it's ready, look once at each new design: `drawpad look <key>` prints a small JPG; open it
-  and fix what reads badly (hierarchy, spacing, empty or crowded areas, alignment). The checks only catch
-  mechanical problems. One look per design per round; after small fixes, trust the checks.
+## Designing well (a process; the taste comes from the project and the human, not from you)
+1. **Find what exists.** Read `DESIGN.md` at the project root if there is one (the human's principles; they
+   override your defaults). Look for the project's tokens, CSS, fonts, components, screens and real copy, and
+   design with them (designs can link project files by relative path).
+2. **Brief first.** Put a short note on the board before any design: goal, who it's for, constraints, what
+   you're assuming (`drawpad add text "Brief: ..." --key brief --section S`). Judge every option against it.
+3. **Plan the options.** One line each: the idea, and how it differs from the others in idea, not just colour.
+4. **Real content.** Real-length copy and plausible data; show the hard states that matter here (long names,
+   empty, error, offline) instead of only the ideal one.
+5. **Explain each one** with `--note "why, and the risk"`: a note card under it (change only the note:
+   `drawpad add text "..." --key <key>-note`).
+6. **Look, then critique against the brief** before saying it's ready: `drawpad look <key>` (one design) or
+   `drawpad look --section S` (the set as laid out; often enough on its own). Open the JPG and ask: does it
+   answer the brief? where does the eye land first, and is that right? consistent spacing and type scale?
+   anything empty, crowded or misaligned? are the options really different? Fix, then trust the checks for
+   small edits. The checks only catch mechanical problems.
+7. **On feedback, rethink, don't just patch.** Apply the change, look at the whole design again, and update
+   its note with what changed and why. When the same preference comes up twice, suggest adding it to
+   `DESIGN.md`; write it only when the human agrees.
 
 ## Rules
-- Text is cheap, images are not: beyond that one look, open a PNG only when the text views can't answer.
+- Text is cheap, images are not: beyond the looks in step 6, open a PNG only when the text views can't answer.
 - Don't move or delete their items. `--no-push` places without shifting sections below.
 - No hooks in this project yet (you're never told about feedback)? Run `drawpad init` once.
 - DrawPad got in your way or cost tokens? `drawpad tell-dev "one point"`; it reaches DrawPad's developers.

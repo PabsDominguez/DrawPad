@@ -202,6 +202,7 @@ drawpad board [--section S]            # terse outline of what's on the board
 drawpad feedback [--crops] [--section S]   # sent feedback, marks it delivered
 drawpad outline home [--boxes]         # a design's visible text with positions (no image needed)
 drawpad look home                      # small JPG of a design's render: one look before showing it
+drawpad look --section "Home"          # the whole section in one small JPG, as laid out
 drawpad crop c-12                      # path of a comment's crop PNG, when you must see it
 
 # Answer
@@ -219,6 +220,12 @@ Placement flags: `--below`, `--right-of`, `--in-row-with`, `--at`, `--section`; 
 without shifting the sections below.
 
 ## Designs (HTML and SVG)
+
+**Your taste, not DrawPad's.** DrawPad has no templates or style of its own. Its skill gives the agent a process:
+find what the project already has, put a brief on the board, plan options that really differ, use real content,
+explain each option in a note, look at the result and critique it against the brief, and rethink after feedback.
+To steer the look, write a `DESIGN.md` at your project root (principles, references, dislikes): the agent reads it
+first, and when you repeat a preference it suggests adding it there.
 
 The agent writes a normal `.html` or `.svg` file in your project with its own editor and adds it:
 

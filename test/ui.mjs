@@ -294,7 +294,9 @@ try {
     const t2 = await byKey('tall'), n2 = await byKey('tall-note');
     check('taller re-add stays put; its note follows', t2.x === t.x && t2.y === t.y && t2.h === 1000 && n2.y >= t2.y + t2.h && n2.x === t2.x, [t2.x, t.x, n2.y]);
     const lk = dp('look', 'tall');
-    check('look gives a small jpg', lk.endsWith('.look.jpg') && fs.existsSync(path.join(dir, lk)), lk); }
+    check('look gives a small jpg', lk.endsWith('.look.jpg') && fs.existsSync(path.join(dir, lk)), lk);
+    const t0 = Date.now(), ls = dp('look', '--section', 'screens');
+    check('look --section renders the set as one jpg', ls.endsWith('section-Screens.look.jpg') && fs.existsSync(path.join(dir, ls)) && Date.now() - t0 < 15000, [ls, Date.now() - t0]); }
   check('existing board not announced', !dp('add', 'text', 'y', '--key', 'nn', '--no-push', '--at', '9000,9000').includes('new board'));
   check('no page errors', errs.length === 0, errs);
 } catch (e) { console.log('FAIL crashed:', e.message); failed++; }
