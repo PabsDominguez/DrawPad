@@ -12,7 +12,7 @@ const HELP = `drawpad: shared visual board for a human and an agent
   board [--section S] [--since REV]       compact outline ("unchanged" if nothing moved)
   add image|html|text|link <path|text|url|-> --key K [--title T] [--section S]
       html: your .html/.svg file (any design); --width = CSS width (default 1280, then kept),
-      height = full page unless --height. Edit the file, re-add same key = new version.
+      height = full page unless --height (then kept). Edit the file, re-add same key = new version.
       Link project files (css, fonts, images) by relative path; don't embed base64.
       Result: problems (clipping, fonts, cut text, <11px, contrast, data-tap <44) or "checks ok"; a re-add
       only lists new ones. data-drawpad-ignore on an element skips its checks (deliberate choices)
@@ -21,12 +21,14 @@ const HELP = `drawpad: shared visual board for a human and an agent
   title <key> "Title"                     rename an item (no new version)
       [--below K | --right-of K | --in-row-with K | --at x,y] [--width W] [--height H] [--no-push]
       [--note N] [--commit C] [--launch L] [--files a,b]   same key = new version
+      --note: a note card under it on the board (why this option; kept until you pass a new one)
   add --many items.json                   [{kind,key,path|text|url,section,...}]
   capture sim --key K [--bundle ID --launch "args"] [--wait S] [add flags]
       simulator screenshot -> image item; --bundle relaunches the app with --launch first
   drop <key> [--version N]                remove one version (default latest)
   feedback [--since REV] [--crops] [--json] [--section S]   sent human feedback, marks it delivered;
       --section: only feedback about that section (boards shared by several agents)
+  look <key>                              path of a design's render at 1x (jpg): look once before showing it
   crop <comment>                          path of a comment's crop png
   reply <comment> "text"     done <comment> [--artifact K]
   arrow <from> <to> [--point x,y] [--label L]   pin a note to a spot: add text, then arrow it to an image --point 0..1
@@ -306,6 +308,15 @@ async function main() {
     case 'title': return out(await op({ op: 'edit', id: pos[0], title: pos.slice(1).join(' '), by: 'agent' }));
     case 'outline': return out(await api('/api/outline?key=' + encodeURIComponent(pos[0] ?? '') + (fl.boxes ? '&boxes=1' : '')));
     case 'feedback': return out(await api('/api/feedback', { since: num('since'), crops: !!fl.crops, json: !!fl.json, section: str('section') }));
+    case 'look': { // a design's render at 1x (max 800 wide) as JPEG: one cheap look to judge it before showing it
+      const b = JSON.parse(await api('/api/board'));
+      const it = b.items.find((i: { key: string; id: string }) => i.key === pos[0] || i.id === pos[0]);
+      const v = it?.versions.at(-1);
+      if (!v?.asset) fail(`no image for ${pos[0]}`);
+      const src = path.join(paths(root).assets, v.asset), dst = src.replace(/\.[^.]+$/, '') + '.look.jpg';
+      if (!fs.existsSync(dst)) execFileSync('sips', ['--resampleWidth', String(Math.min(800, v.cw ?? Math.round(v.pw / 2))), '-s', 'format', 'jpeg', '-s', 'formatOptions', '80', src, '--out', dst], { stdio: 'ignore' });
+      return out(path.relative(process.cwd(), dst) || dst);
+    }
     case 'crop': {
       const b = JSON.parse(await api('/api/board'));
       const it = b.items.find((i: { key: string; id: string }) => i.key === pos[0] || i.id === pos[0]);

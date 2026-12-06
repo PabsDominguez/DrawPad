@@ -96,6 +96,7 @@ export class Store {
       const known = new Set(it?.versions.at(-1)?.warn ?? []), fresh = warn.filter(w => !known.has(w)), same = warn.length - fresh.length;
       renderWarn = [...fresh, ...(same ? [`(${same} known warning${same > 1 ? 's' : ''} unchanged)`] : [])];
       Object.assign(ver, { asset: stem + '.png', html: stem + '.html', cw, pw: cw * 2, ph: ch * 2 });
+      const askedH = a.height ?? prev?.ch; if (askedH) ver.ch = askedH;
       ver.thumb = makeThumb(path.join(this.p.assets, stem + '.png'), cw * 2);
     } else if (a.kind === 'image') {
       let file: string;
@@ -166,6 +167,12 @@ export class Store {
     }
     if (a.kind === 'link' && by === 'human' && !a.title) this.fetchTitle(it, ver.url!);
     this.save();
+    // --note on a design or image: a note card under it, as wide as it (same key + "-note"; a re-add without
+    // --note leaves the card as it was). Text items are notes already.
+    if (a.note && a.kind !== 'text' && !a.key?.endsWith('-note')) {
+      const nk = `${key}-note`, card = this.board.items.find(i => i.key === nk);
+      if (card?.versions.at(-1)?.text !== a.note) this.add({ kind: 'text', key: nk, text: a.note, below: key, width: it.w, by });
+    }
     return line(this, it) + [...renderWarn, ...problems].map(p => `\n  ! ${p}`).join('') + (design && !renderWarn.length ? '\n  checks ok' : '');
   }
 
@@ -175,7 +182,7 @@ export class Store {
     const prev = a.key ? this.board.items.find(i => i.key === a.key)?.versions.at(-1) : undefined;
     const svg = a.path.toLowerCase().endsWith('.svg') ? svgSize(a.path) : null;
     const cw = Math.round(a.width ?? prev?.cw ?? svg?.[0] ?? 1280);
-    const h = a.height ?? (svg ? Math.round(svg[1] * cw / svg[0]) : undefined);
+    const h = a.height ?? prev?.ch ?? (svg ? Math.round(svg[1] * cw / svg[0]) : undefined);
     const png = path.join(this.p.assets, `.render-${Date.now()}${Math.random().toString(36).slice(2, 6)}.png`);
     try {
       const r = await renderHtml(a.path, png, cw, h);

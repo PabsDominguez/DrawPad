@@ -189,7 +189,8 @@ command run outside any board creates a new one and says so). `drawpad help` pri
 
 ```sh
 # Show things
-drawpad add html design/home.html --key home --section "Home" [--width 390]   # a design (HTML or SVG)
+drawpad add html design/home.html --key home --section "Home" [--width 390] [--note "Why: calmer"]
+                                       # a design (HTML or SVG); --note = a note card under it
 drawpad add image shot.png --key s1 [--title "Login"] [--below home | --right-of home | --at x,y]
 drawpad add text "Why: denser, calmer" --key why-a --right-of home
 drawpad add link https://example.com --key ref
@@ -200,6 +201,7 @@ drawpad capture sim --key s3 [--bundle com.me.app]   # iOS Simulator screenshot
 drawpad board [--section S]            # terse outline of what's on the board
 drawpad feedback [--crops] [--section S]   # sent feedback, marks it delivered
 drawpad outline home [--boxes]         # a design's visible text with positions (no image needed)
+drawpad look home                      # small JPG of a design's render: one look before showing it
 drawpad crop c-12                      # path of a comment's crop PNG, when you must see it
 
 # Answer
@@ -222,7 +224,7 @@ The agent writes a normal `.html` or `.svg` file in your project with its own ed
 
 ```sh
 drawpad add html design/landing.html --key landing --width 1280
-# edit the file, run the same command again: version 2 (the width is remembered)
+# edit the file, run the same command again: version 2 (width and --height are remembered)
 ```
 
 - Rendered by headless Chrome at 2x, full page height (or `--height`). Zoomed out you see the image; zoomed in

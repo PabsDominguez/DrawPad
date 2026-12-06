@@ -22,8 +22,16 @@ notes and frames, then press **Send to agent**. You read that as compact text. O
 4. `drawpad board` = terse view of what's there; `drawpad outline <key>` = a design's text and positions.
    `drawpad crop <comment>` gives the crop PNG of a comment when you need to see it.
 
+## Designing well
+- Before drawing, decide each option in one line (idea, tone, type scale, palette). Options should differ in
+  idea, not just colour. Use the project's real CSS, fonts and copy when it has them.
+- Explain each option with `--note "why, and the risk"`: a note card under it on the board.
+- Before you say it's ready, look once at each new design: `drawpad look <key>` prints a small JPG; open it
+  and fix what reads badly (hierarchy, spacing, empty or crowded areas, alignment). The checks only catch
+  mechanical problems. One look per design per round; after small fixes, trust the checks.
+
 ## Rules
-- Text is cheap, images are not: open a PNG only when the text views can't answer.
+- Text is cheap, images are not: beyond that one look, open a PNG only when the text views can't answer.
 - Don't move or delete their items. `--no-push` places without shifting sections below.
 - No hooks in this project yet (you're never told about feedback)? Run `drawpad init` once.
 - DrawPad got in your way or cost tokens? `drawpad tell-dev "one point"`; it reaches DrawPad's developers.

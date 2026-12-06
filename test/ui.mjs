@@ -281,6 +281,16 @@ try {
     check('then nothing is left waiting', hook('UserPromptSubmit') === '');
     await sleep(800);
     check('pill leaves once delivered', await ev(`document.querySelector('#agent').hidden || document.querySelector('#agent').textContent === 'Agent working'`)); }
+  { // --height sticks on re-add; --note becomes a card under the design and survives a re-add without --note.
+    fs.writeFileSync(path.join(dir, 'tall.html'), '<!doctype html><body style="margin:0"><div style="height:1200px;background:#345"></div>');
+    dp('add', 'html', 'tall.html', '--key', 'tall', '--width', '390', '--height', '844', '--note', 'Why: calm.', '--at', '12000,0');
+    dp('add', 'html', 'tall.html', '--key', 'tall');
+    const t = await byKey('tall'), n = await byKey('tall-note');
+    check('--height kept on re-add', t.h === 844 && t.versions.length === 2, t.h);
+    check('--note makes a card under the design', n?.kind === 'text' && n.versions.at(-1).text === 'Why: calm.' && n.y > t.y + t.h - 1 && n.x === t.x && n.w === t.w, n);
+    check('re-add without --note keeps the card', n.versions.length === 1);
+    const lk = dp('look', 'tall');
+    check('look gives a small jpg', lk.endsWith('.look.jpg') && fs.existsSync(path.join(dir, lk)), lk); }
   check('existing board not announced', !dp('add', 'text', 'y', '--key', 'nn', '--no-push', '--at', '9000,9000').includes('new board'));
   check('no page errors', errs.length === 0, errs);
 } catch (e) { console.log('FAIL crashed:', e.message); failed++; }
