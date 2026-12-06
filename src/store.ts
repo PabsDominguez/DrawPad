@@ -148,7 +148,8 @@ export class Store {
       it.h = a.height ?? textHeight(ver.text!, it.w);
     } else if (isNew) { it.w = a.width ?? 280; it.h = a.height ?? 96; }
 
-    // section + placement
+    // section + placement. A design's own note card (key-note) follows it below, so it never pushes it aside.
+    const card = a.key?.endsWith('-note') ? undefined : this.board.items.find(i => i.key === `${key}-note` && i.state === 'active');
     let problems: string[] = [];
     const oldSection = it.section;
     if (by === 'human' && a.at) {
@@ -157,15 +158,16 @@ export class Store {
     } else {
       if (sec) it.section = sec.id;
       const anchor = (r?: string) => (r ? this.find(r) : undefined);
-      const o = { at: a.at, below: anchor(a.below), rightOf: anchor(a.rightOf), inRowWith: anchor(a.inRowWith), noPush: a.noPush };
+      const o = { at: a.at, below: anchor(a.below), rightOf: anchor(a.rightOf), inRowWith: anchor(a.inRowWith), noPush: a.noPush, ignore: card?.id };
       if (!a.section && !isNew && !(o.at || o.below || o.rightOf || o.inRowWith)) {
-        problems = place(this.board, it, { at: [it.x, it.y], noPush: a.noPush }).filter(p => !p.includes(' was at '));
+        problems = place(this.board, it, { at: [it.x, it.y], noPush: a.noPush, ignore: card?.id }).filter(p => !p.includes(' was at '));
       } else {
         if (!a.section && (o.below || o.rightOf || o.inRowWith)) it.section = (o.below ?? o.rightOf ?? o.inRowWith)!.section;
         if (isNew || o.at || o.below || o.rightOf || o.inRowWith || it.section !== oldSection) problems = place(this.board, it, o);
       }
     }
     if (a.kind === 'link' && by === 'human' && !a.title) this.fetchTitle(it, ver.url!);
+    if (card && !(a.note && a.note !== card.versions.at(-1)?.text)) { card.w = it.w; card.rev = rev; place(this.board, card, { below: it, noPush: true }); }
     this.save();
     // --note on a design or image: a note card under it, as wide as it (same key + "-note"; a re-add without
     // --note leaves the card as it was). Text items are notes already.

@@ -4,7 +4,7 @@ import type { Board, Item, Section } from './types.ts';
 export const GAP = 40, PAD = 40, SECTION_GAP = 160, ROW_MAX = 3600;
 
 export interface Rect { x: number; y: number; w: number; h: number }
-export interface PlaceOpts { at?: [number, number]; below?: Item; rightOf?: Item; inRowWith?: Item; noPush?: boolean; flow?: 'right' | 'down' }
+export interface PlaceOpts { at?: [number, number]; below?: Item; rightOf?: Item; inRowWith?: Item; noPush?: boolean; flow?: 'right' | 'down'; ignore?: string }
 
 export const solid = (b: Board) => b.items.filter(i => i.state === 'active' && i.kind !== 'arrow' && i.kind !== 'mark');
 const members = (b: Board, s: Section) => solid(b).filter(i => i.section === s.id);
@@ -52,7 +52,7 @@ export function place(b: Board, it: Item, o: PlaceOpts): string[] {
   it.x = Math.round(x); it.y = Math.round(y);
 
   // Comment cards float over the board, so they never push items. --below keeps its column (moves down).
-  const others = solid(b).filter(i => i.id !== it.id && !i.comment), flow = o.flow ?? (o.below ? 'down' : 'right');
+  const others = solid(b).filter(i => i.id !== it.id && i.id !== o.ignore && !i.comment), flow = o.flow ?? (o.below ? 'down' : 'right');
   let first: Item | undefined;
   for (let n = 0; n < 500; n++) {
     const ob = others.find(o2 => hit(it, o2));
