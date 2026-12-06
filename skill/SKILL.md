@@ -25,7 +25,8 @@ notes and frames, then press **Send to agent**. You read that as compact text. O
 ## Designing well
 - Before drawing, decide each option in one line (idea, tone, type scale, palette). Options should differ in
   idea, not just colour. Use the project's real CSS, fonts and copy when it has them.
-- Explain each option with `--note "why, and the risk"`: a note card under it on the board.
+- Explain each option with `--note "why, and the risk"`: a note card under it on the board (change only the
+  note: `drawpad add text "..." --key <key>-note`).
 - Before you say it's ready, look once at each new design: `drawpad look <key>` prints a small JPG; open it
   and fix what reads badly (hierarchy, spacing, empty or crowded areas, alignment). The checks only catch
   mechanical problems. One look per design per round; after small fixes, trust the checks.
