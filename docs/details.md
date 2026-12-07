@@ -5,6 +5,7 @@ what the agent does with the board, how designs are drawn and checked, how DrawP
 where its files live, and how it's built.
 
 - [What install.sh does](#what-installsh-does)
+- [Windows and Linux](#windows-and-linux)
 - [The commands the agent uses](#the-commands-the-agent-uses)
 - [Designs (HTML and SVG)](#designs-html-and-svg)
 - [Connecting agents](#connecting-agents)
@@ -27,6 +28,26 @@ folder) and runs `drawpad setup` (arguments are passed on, so `install.sh --no-a
   removes it and remembers the choice, `--app` brings it back. Without it, `drawpad open` opens boards in your
   default browser. `drawpad init` adds the hooks described below to the
 project's `.claude/settings.local.json`.
+
+## Windows and Linux
+
+DrawPad is developed and tested on macOS. Windows and Linux run the same code with a few swaps
+(`src/platform.ts`); they are **untested**, so reports are welcome (`drawpad tell-dev`).
+
+- **Install:** Windows: `.\install.ps1` in PowerShell from the cloned folder (checks git and Node, `npm link`,
+  `drawpad setup`). Linux: `./install.sh`, or `npm link` then `drawpad setup`. On Windows the skill is linked as
+  a directory junction (no admin rights needed).
+- **Boards** open in your default browser (`start` on Windows, `xdg-open` on Linux). The DrawPad window app
+  (`drawpad app`, `setup --app`) is macOS only.
+- **Designs** need Chrome, Edge, Brave or Chromium: on Windows in Program Files or `%LOCALAPPDATA%`, on Linux
+  on the PATH (`google-chrome`, `chromium`, `chromium-browser`, `microsoft-edge`, `brave-browser`). Or set
+  `DRAWPAD_CHROME` to the executable.
+- **Images:** sizes are read from the file header (PNG, JPEG, GIF, WebP; macOS uses `sips` and reads any
+  format). Thumbnails and `drawpad look` JPGs come from the hidden Chromium; a thumbnail appears a moment
+  after the image does.
+- **`capture sim`** (iOS Simulator) is macOS only; save a screenshot and `drawpad add image` it instead.
+- **Untested:** all of it on real Windows/Linux machines, the hooks under Claude Code for Windows, WebP sizes,
+  paths with non-ASCII characters, designs linking files on another drive than the project (Windows).
 
 ## The commands the agent uses
 
@@ -148,8 +169,8 @@ with a similar hook system can call `drawpad hook` the same way.
 | A project's board | `<project>/.drawpad/` (`board.json`, `assets/`, history). Add it to `.gitignore`, or commit it to share the board |
 | Board server info and log | `<project>/.drawpad/server.json`, `server.log` |
 | The board window app (optional) | `~/Applications/DrawPad.app` |
-| List of your boards (for the switcher) | `~/Library/Application Support/DrawPad/projects.json` |
-| Render profiles (the hidden browser) | `~/Library/Application Support/DrawPad/render/` |
+| List of your boards (for the switcher) | `~/Library/Application Support/DrawPad/projects.json` (Windows: `%APPDATA%\DrawPad\`, Linux: `~/.config/drawpad/`) |
+| Render profiles (the hidden browser) | `~/Library/Application Support/DrawPad/render/` (same folder on Windows/Linux) |
 | The skill | `~/.claude/skills/drawpad` → `<DrawPad>/skill` |
 
 Each project gets a fixed local port (47100–47999, from its path), reachable only from this machine.
@@ -167,8 +188,8 @@ Each project gets a fixed local port (47100–47999, from its path), reachable o
 
 - **`drawpad: command not found`** after install: check `npm prefix -g`'s `bin` is on your PATH, or rerun
   `install.sh`.
-- **"rendering designs needs a Chromium browser"**: install Chrome, Edge, Brave or Chromium in `/Applications`
-  (it only runs hidden), or point `DRAWPAD_CHROME` at another Chromium-based browser's executable.
+- **"rendering designs needs a Chromium browser"**: install Chrome, Edge, Brave or Chromium (on macOS in `/Applications`;
+  see [Windows and Linux](#windows-and-linux)) (it only runs hidden), or point `DRAWPAD_CHROME` at another Chromium-based browser's executable.
 - **The window says it can't connect**: run any `drawpad` command in the project (it starts the server), then
   reload with ⌘R.
 - **The agent never hears about feedback**: run `drawpad init` in the project and start a new agent session.

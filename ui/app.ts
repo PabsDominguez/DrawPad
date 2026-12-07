@@ -294,7 +294,7 @@ function render() {
       el.innerHTML = content(it) + (one && !it.comment ? '<div class="handle"></div>' : '');
       el.dataset.state = state;
     }
-    el.className = `item ${it.kind}${it.comment ? ' cm' : ''}${on ? ' sel' : ''}${closed(it) ? ' closed' : ''}`;
+    el.className = `item ${it.kind}${it.comment ? ' cm' : ''}${on ? ' sel' : ''}${closed(it) ? ' closed' : ''}${el.classList.contains('glow') ? ' glow' : ''}`; // glow outlives re-renders
     if (busy !== it.id) place(el, it);
   }
   for (const [id, el] of els) if (!live.has(id)) { el.remove(); els.delete(id); }

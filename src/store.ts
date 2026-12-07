@@ -1,9 +1,8 @@
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Board, By, Kind, Intent, Item, Mark, Reply, Section, Source, Version } from './types.ts';
 import { ensureDirs, paths, writeAtomic } from './project.ts';
-import { imageSize, makeThumb, probeDesign, renderHtml, svgSize } from './images.ts';
+import { imageSize, makeThumb, thumbLater, toJpg, probeDesign, renderHtml, svgSize } from './images.ts';
 import { GAP, PAD, SECTION_GAP, contentBottom, imageBox, kindOf, moveSection, place, sectionRect, solid, textHeight } from './layout.ts';
 
 export interface AddArgs {
@@ -88,9 +87,9 @@ export class Store {
       const { w: cw, h: ch, warn } = a.rendered;
       fs.renameSync(a.rendered.png, path.join(this.p.assets, stem + '.png'));
       // Source copy for the live view; <base> points at its folder (served under /p/) so relative files load.
-      const rel = path.relative(this.root, path.dirname(a.path));
+      const rel = path.relative(this.root, path.dirname(a.path)).split(path.sep).join('/');
       let src = fs.readFileSync(a.path, 'utf8');
-      if (!rel.startsWith('..')) { const base = `<base href="/p/${rel ? encodeURI(rel) + '/' : ''}">`; src = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, m => m + base) : base + src; }
+      if (!rel.startsWith('..') && !/^[a-z]:/i.test(rel)) { const base = `<base href="/p/${rel ? encodeURI(rel) + '/' : ''}">`; src = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, m => m + base) : base + src; }
       fs.writeFileSync(path.join(this.p.assets, stem + '.html'), src);
       // Known warnings (same as the previous version) are deliberate or already judged: one summary line instead.
       ver.warn = warn;
@@ -99,6 +98,7 @@ export class Store {
       Object.assign(ver, { asset: stem + '.png', html: stem + '.html', cw, pw: cw * 2, ph: ch * 2 });
       const askedH = a.height ?? prev?.ch; if (askedH) ver.ch = askedH;
       ver.thumb = makeThumb(path.join(this.p.assets, stem + '.png'), cw * 2);
+      thumbLater(path.join(this.p.assets, stem + '.png'), cw * 2, t => this.thumbDone(ver, t));
     } else if (a.kind === 'image') {
       let file: string;
       if (a.asset) file = path.join(this.p.assets, path.basename(a.asset));
@@ -121,6 +121,7 @@ export class Store {
       const size = imageSize(file) ?? (a.pw && a.ph ? [a.pw, a.ph] : [800, 600]);
       ver.asset = path.basename(file); [ver.pw, ver.ph] = size;
       ver.thumb = makeThumb(file, size[0]);
+      thumbLater(file, size[0], t => this.thumbDone(ver, t));
     } else if (a.kind === 'text') ver.text = a.text ?? '';
     else if (a.kind === 'link') { if (!a.url) throw new Error('link needs a url'); ver.url = a.url; }
 
@@ -193,9 +194,16 @@ export class Store {
     } finally { fs.rmSync(png, { force: true }); }
   }
 
+  // Not macOS: a thumbnail made after the add (images.ts thumbLater).
+  private thumbDone(ver: Version, name: string) {
+    ver.thumb = name;
+    const it = this.board.items.find(i => i.versions.includes(ver));
+    if (it) { it.rev = this.bump(); this.save(); }
+  }
+
   // A small JPG to look at (path): one design at 1x, or a whole section laid out as on the board.
   async look(ref: string, section?: string): Promise<string> {
-    const jpg = (src: string, dst: string, w: number) => execFileSync('sips', ['--resampleWidth', String(w), '-s', 'format', 'jpeg', '-s', 'formatOptions', '80', src, '--out', dst], { stdio: 'ignore' });
+    const jpg = toJpg;
     if (section) {
       const sec = this.sectionByTitle(section, false);
       if (!sec) throw new Error(`no section "${section}"`);
@@ -212,13 +220,13 @@ export class Store {
       const slug = sec.title.replace(/\W+/g, '_'), html = path.join(this.p.assets, `.look-${slug}.html`), png = path.join(this.p.assets, `.look-${slug}.png`);
       const dst = path.join(this.p.assets, `section-${slug}.look.jpg`);
       fs.writeFileSync(html, `<!doctype html><body style="margin:0;background:#e8e8e8;position:relative;width:${W}px;height:${H}px">${body}`);
-      try { await renderHtml(html, png, W, H); jpg(png, dst, Math.min(1000, W)); } finally { fs.rmSync(html, { force: true }); fs.rmSync(png, { force: true }); }
+      try { await renderHtml(html, png, W, H); await jpg(png, dst, Math.min(1000, W)); } finally { fs.rmSync(html, { force: true }); fs.rmSync(png, { force: true }); }
       return dst;
     }
     const v = this.find(ref).versions.at(-1)!;
     if (!v.asset || !v.pw) throw new Error(`no image for ${ref}`);
     const src = path.join(this.p.assets, v.asset), dst = src.replace(/\.[^.]+$/, '') + '.look.jpg';
-    if (!fs.existsSync(dst)) jpg(src, dst, Math.min(800, v.cw ?? Math.round(v.pw / 2)));
+    if (!fs.existsSync(dst)) await jpg(src, dst, Math.min(800, v.cw ?? Math.round(v.pw / 2)));
     return dst;
   }
 

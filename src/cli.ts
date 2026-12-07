@@ -5,6 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findRoot, paths, ensureDirs, codeStamp, preferredPort, projects, remember, CHROME } from './project.ts';
 import { Store } from './store.ts';
+import { IS_MAC, IS_WIN, DATA_DIR, openUrl } from './platform.ts';
 import { hookLine } from './report.ts';
 
 const HELP = `drawpad: shared visual board for a human and an agent
@@ -106,7 +107,7 @@ async function server(): Promise<string> {
     fs.rmSync(p.server, { force: true });
   }
   const log = fs.openSync(p.log, 'a');
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(import.meta.url), 'serve', '--quiet', '--port', String(preferredPort(root))], { cwd: root, detached: true, stdio: ['ignore', log, log] });
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(import.meta.url), 'serve', '--quiet', '--port', String(preferredPort(root))], { cwd: root, detached: true, stdio: ['ignore', log, log], windowsHide: true });
   child.unref();
   for (let i = 0; i < 50; i++) {
     await new Promise(r => setTimeout(r, 100));
@@ -147,22 +148,23 @@ function addArgs(kind: string, src?: string) {
   return a;
 }
 
-// The DrawPad window when the app is built, otherwise a tab in the human's default browser (any browser).
+// The DrawPad window when the app is built (macOS), otherwise a tab in the human's default browser (any browser).
 function openWindow(url: string) {
-  execFileSync('open', fs.existsSync(NATIVE) ? ['-a', APP, url] : [url]);
+  openUrl(url, IS_MAC && fs.existsSync(NATIVE) ? APP : undefined);
 }
 
 
 // ~/Applications/DrawPad.app: one launcher for all projects (Spotlight and the Dock).
 // ~/Applications/DrawPad.app: a native window for boards (app/DrawPad.swift, WebKit), its own Dock icon.
-// Optional: without it (no swiftc, or `setup --no-app`, remembered in NO_APP) boards open in the default browser.
+// Optional, macOS only: without it (no swiftc, `setup --no-app` remembered in NO_APP, Windows/Linux) boards open in the default browser.
 const APP = path.join(os.homedir(), 'Applications', 'DrawPad.app');
-const NO_APP = path.join(os.homedir(), 'Library', 'Application Support', 'DrawPad', 'no-app');
+const NO_APP = path.join(DATA_DIR, 'no-app');
 const NATIVE = path.join(APP, 'Contents', 'MacOS', 'DrawPad');
 const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect x="100" y="100" width="824" height="824" rx="190" fill="#1d1f25"/>
 <rect x="250" y="250" width="300" height="400" rx="28" fill="#fcc419"/><rect x="590" y="250" width="184" height="250" rx="28" fill="#3a3c42"/>
 <circle cx="680" cy="660" r="56" fill="#f4c542"/><path d="M640 610 L560 540" stroke="#f4c542" stroke-width="22" stroke-linecap="round"/></svg>`;
 async function makeApp(): Promise<string> {
+  if (!IS_MAC) fail('the DrawPad window app is macOS only; boards open in your browser (drawpad open)');
   const c = path.join(APP, 'Contents');
   fs.rmSync(APP, { recursive: true, force: true });
   fs.mkdirSync(path.join(c, 'MacOS'), { recursive: true }); fs.mkdirSync(path.join(c, 'Resources'));
@@ -229,12 +231,13 @@ async function setup(): Promise<string> {
   const lines: string[] = [], skills = path.join(os.homedir(), '.claude', 'skills'), link = path.join(skills, 'drawpad');
   const src = fileURLToPath(new URL('../skill', import.meta.url));
   fs.mkdirSync(skills, { recursive: true });
-  try { fs.rmSync(link, { force: true }); fs.symlinkSync(src, link); lines.push(`skill: ${link}`); }
+  try { fs.rmSync(link, { force: true }); fs.symlinkSync(src, link, IS_WIN ? 'junction' : undefined); lines.push(`skill: ${link}`); }
   catch (e) { lines.push(`skill: could not link ${link} (${(e as Error).message}); it's a folder? remove it and run setup again`); }
   if (!fs.existsSync(CHROME)) lines.push('missing: a Chromium browser (Chrome, Edge, Brave or Chromium) to render designs; it runs hidden, you keep your own browser. Or set DRAWPAD_CHROME');
   if (fl['no-app']) { fs.mkdirSync(path.dirname(NO_APP), { recursive: true }); fs.writeFileSync(NO_APP, ''); fs.rmSync(APP, { recursive: true, force: true }); }
   if (fl.app) fs.rmSync(NO_APP, { force: true });
-  if (fs.existsSync(NO_APP)) lines.push('app: off, boards open in your browser (drawpad setup --app to add the DrawPad window)');
+  if (!IS_MAC) lines.push('app: boards open in your browser (the DrawPad window app is macOS only)');
+  else if (fs.existsSync(NO_APP)) lines.push('app: off, boards open in your browser (drawpad setup --app to add the DrawPad window)');
   else try { execFileSync('which', ['swiftc'], { stdio: 'ignore' }); lines.push('app: ' + (await makeApp()).split('\n')[0] + ' (drawpad setup --no-app to use your browser instead)'); }
   catch { lines.push('app: skipped, boards open in your browser (for the DrawPad window: xcode-select --install, then drawpad setup)'); }
   lines.push('', 'per project: cd <project> && drawpad init   (hooks, so the agent hears your feedback)', 'then: drawpad open');
@@ -279,6 +282,7 @@ async function main() {
     }
     case 'capture': {
       if (pos[0] !== 'sim') fail('capture sim --key K (capture url comes in step 4)');
+      if (!IS_MAC) fail('capture sim needs the iOS Simulator (macOS); save a screenshot and use: drawpad add image <file> --key K');
       const bundle = str('bundle');
       if (bundle) {
         try { execFileSync('xcrun', ['simctl', 'terminate', 'booted', bundle], { stdio: 'ignore' }); } catch { /* not running */ }

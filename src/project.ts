@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { DATA_DIR, isTemp, findChrome } from './platform.ts';
 
 // Walks up from cwd looking for a .drawpad folder. Returns the project root or null.
 export function findRoot(start = process.cwd()): string | null {
@@ -42,7 +43,7 @@ export function writeAtomic(file: string, data: string) {
 
 // Newest mtime of the server code; the CLI restarts a server started from older code.
 export function codeStamp(): number {
-  const dir = path.dirname(new URL(import.meta.url).pathname);
+  const dir = path.dirname(fileURLToPath(import.meta.url));
   return Math.max(...fs.readdirSync(dir).filter(f => f.endsWith('.ts')).map(f => fs.statSync(path.join(dir, f)).mtimeMs));
 }
 
@@ -54,18 +55,16 @@ export function preferredPort(root: string): number {
 }
 
 // Projects that have had a board open, most recent first (for the DrawPad launcher's list).
-const REGISTRY = path.join(os.homedir(), 'Library', 'Application Support', 'DrawPad', 'projects.json');
+const REGISTRY = path.join(DATA_DIR, 'projects.json');
 export function projects(): string[] {
   try { return (JSON.parse(fs.readFileSync(REGISTRY, 'utf8')) as string[]).filter(r => fs.existsSync(path.join(r, '.drawpad', 'board.json'))); } catch { return []; }
 }
 export function remember(r: string) {
-  if (/^\/(private\/)?(tmp|var\/folders)\//.test(fs.realpathSync(r))) return; // throwaway test projects
+  if (isTemp(r)) return; // throwaway test projects
   fs.mkdirSync(path.dirname(REGISTRY), { recursive: true });
   fs.writeFileSync(REGISTRY, JSON.stringify([r, ...projects().filter(x => x !== r)], null, 1));
 }
 
 
-// A Chromium browser for headless renders and the window fallback: $DRAWPAD_CHROME, else the first one installed.
-export const CHROME = process.env.DRAWPAD_CHROME || ['Google Chrome', 'Google Chrome Canary', 'Chromium', 'Brave Browser', 'Microsoft Edge']
-  .flatMap(n => [`/Applications/${n}.app/Contents/MacOS/${n}`, path.join(os.homedir(), `Applications/${n}.app/Contents/MacOS/${n}`)])
-  .find(p => fs.existsSync(p)) || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+// A Chromium browser for headless renders: $DRAWPAD_CHROME, else the first one installed (see platform.ts).
+export const CHROME = process.env.DRAWPAD_CHROME || findChrome();

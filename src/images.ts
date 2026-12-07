@@ -5,28 +5,75 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { CHROME } from './project.ts';
+import { IS_MAC, DATA_DIR, isTemp } from './platform.ts';
 
-// Image size and thumbnails via macOS `sips` (built in, no dependency).
-// Falls back gracefully when sips is unavailable.
+// Image size and thumbnails. macOS: `sips` (built in). Elsewhere: sizes from the file header (PNG, JPEG, GIF,
+// WebP), thumbnails and JPGs through the hidden Chromium (async). No dependency either way.
 
 export function imageSize(file: string): [number, number] | null {
-  try {
+  if (IS_MAC) try {
     const out = execFileSync('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', file], { encoding: 'utf8' });
     const w = /pixelWidth:\s*(\d+)/.exec(out), h = /pixelHeight:\s*(\d+)/.exec(out);
-    return w && h ? [Number(w[1]), Number(h[1])] : null;
-  } catch { return null; }
+    if (w && h) return [Number(w[1]), Number(h[1])];
+  } catch { /* fall through to the header */ }
+  try { return headerSize(file); } catch { return null; }
+}
+
+function headerSize(file: string): [number, number] | null {
+  const fd = fs.openSync(file, 'r'), b = Buffer.alloc(64 * 1024);
+  const n = fs.readSync(fd, b, 0, b.length, 0); fs.closeSync(fd);
+  if (b.readUInt32BE(0) === 0x89504e47) return [b.readUInt32BE(16), b.readUInt32BE(20)]; // PNG IHDR
+  if (b.toString('ascii', 0, 3) === 'GIF') return [b.readUInt16LE(6), b.readUInt16LE(8)];
+  if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') {
+    const k = b.toString('ascii', 12, 16);
+    if (k === 'VP8X') return [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)];
+    if (k === 'VP8L') { const v = b.readUInt32LE(21); return [1 + (v & 0x3fff), 1 + ((v >> 14) & 0x3fff)]; }
+    if (k === 'VP8 ') return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+  }
+  if (b[0] === 0xff && b[1] === 0xd8) { // JPEG: walk segments to the first SOFn
+    for (let i = 2; i + 9 < n;) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+      i += 2 + b.readUInt16BE(i + 2);
+    }
+  }
+  return null;
 }
 
 export const THUMB_W = 640;
 
-// Writes a JPEG thumbnail next to the asset; returns its file name or undefined.
+// Writes a JPEG thumbnail next to the asset; returns its file name or undefined. macOS only (sync, sips);
+// elsewhere see thumbLater.
 export function makeThumb(file: string, pw: number): string | undefined {
-  if (pw <= THUMB_W * 1.4) return undefined;
+  if (pw <= THUMB_W * 1.4 || !IS_MAC) return undefined;
   const out = file.replace(/\.[^.]+$/, '') + '.thumb.jpg';
   try {
     execFileSync('sips', ['--resampleWidth', String(THUMB_W), '-s', 'format', 'jpeg', '-s', 'formatOptions', '80', file, '--out', out], { stdio: 'ignore' });
     return path.basename(out);
   } catch { return undefined; }
+}
+// Not macOS: the thumbnail comes a moment later from Chromium; done(name) when it is written.
+export function thumbLater(file: string, pw: number, done: (name: string) => void) {
+  if (pw <= THUMB_W * 1.4 || IS_MAC) return;
+  const out = file.replace(/\.[^.]+$/, '') + '.thumb.jpg';
+  toJpg(file, out, THUMB_W).then(() => done(path.basename(out)), () => { /* no thumb is fine */ });
+}
+
+// A JPG (quality 80) of an image at width w. macOS: sips; elsewhere the hidden Chromium.
+export async function toJpg(src: string, dst: string, w: number): Promise<void> {
+  if (IS_MAC) { execFileSync('sips', ['--resampleWidth', String(w), '-s', 'format', 'jpeg', '-s', 'formatOptions', '80', src, '--out', dst], { stdio: 'ignore' }); return; }
+  const size = imageSize(src);
+  if (!size) throw new Error(`can't read the size of ${src}`);
+  const h = Math.max(1, Math.round(w * size[1] / size[0]));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'drawpad-j-')), f = path.join(tmp, 'j.html');
+  fs.writeFileSync(f, `<!doctype html><style>html,body{margin:0}img{display:block;width:${w}px;height:${h}px}</style><img src="${pathToFileURL(src).href}">`);
+  try {
+    await withPage(pathToFileURL(f).href, w, h, async S => {
+      const shot = await S('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
+      fs.writeFileSync(dst, Buffer.from(shot.data, 'base64'));
+    }, 1);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
 // Agent designs (HTML or SVG) rendered to PNG at 2x by one hidden headless Chrome that stays running (driven over
@@ -42,11 +89,11 @@ function launch(): Promise<Cdp> {
   if (!fs.existsSync(CHROME)) throw new Error('rendering designs needs a Chromium browser installed (Chrome, Edge, Brave or Chromium; it runs hidden), or set DRAWPAD_CHROME');
   // One profile per project server (a profile can't be shared by two running Chromes); kept, so later starts are fast.
   // Throwaway projects (tests in temp folders) get a throwaway profile, deleted on exit, so they don't pile up.
-  const temp = /^\/(private\/)?(tmp|var\/folders)\//.test(fs.realpathSync(process.cwd()));
+  const temp = isTemp(process.cwd());
   const profile = temp ? fs.mkdtempSync(path.join(os.tmpdir(), 'drawpad-chrome-'))
-    : path.join(os.homedir(), 'Library', 'Application Support', 'DrawPad', 'render', createHash('md5').update(process.cwd()).digest('hex').slice(0, 10));
+    : path.join(DATA_DIR, 'render', createHash('md5').update(process.cwd()).digest('hex').slice(0, 10));
   const proc = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
-    '--hide-scrollbars', '--allow-file-access-from-files', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    '--hide-scrollbars', '--allow-file-access-from-files', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
   const kill = () => { try { proc.kill(); } catch { /* gone */ } };
   if (temp) proc.on('exit', () => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome still writing; tmp is cleaned anyway */ } });
   process.once('exit', kill);
@@ -90,15 +137,15 @@ export async function closeRenderer() { if (browser) (await browser.catch(() => 
 // A fresh tab of exactly w x h CSS px at 2x, showing url; fn runs with that tab's session.
 // A stuck or crashed Chrome (it happens after Chrome updates itself) fails a render instead of hanging it: every
 // command times out, and the render is retried once with a fresh Chrome.
-async function withPage<T>(url: string, w: number, h: number, fn: (S: (m: string, p?: object) => Promise<any>) => Promise<T>): Promise<T> {
-  try { return await pageOnce(url, w, h, fn); }
+async function withPage<T>(url: string, w: number, h: number, fn: (S: (m: string, p?: object) => Promise<any>) => Promise<T>, dsf = 2): Promise<T> {
+  try { return await pageOnce(url, w, h, fn, dsf); }
   catch (e) {
     if (!/Chrome|timeout waiting/.test((e as Error).message)) throw e;
     await closeRenderer();
-    return await pageOnce(url, w, h, fn);
+    return await pageOnce(url, w, h, fn, dsf);
   }
 }
-async function pageOnce<T>(url: string, w: number, h: number, fn: (S: (m: string, p?: object) => Promise<any>) => Promise<T>): Promise<T> {
+async function pageOnce<T>(url: string, w: number, h: number, fn: (S: (m: string, p?: object) => Promise<any>) => Promise<T>, dsf: number): Promise<T> {
   browser ??= launch().catch(e => { browser = null; throw e; });
   const c = await browser;
   clearTimeout(idleT);
@@ -107,7 +154,7 @@ async function pageOnce<T>(url: string, w: number, h: number, fn: (S: (m: string
     const { sessionId } = await c.send('Target.attachToTarget', { targetId, flatten: true });
     const S = (m: string, p?: object) => c.send(m, p, sessionId);
     await S('Page.enable');
-    await S('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: false });
+    await S('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dsf, mobile: false });
     const loaded = c.once(sessionId, 'Page.loadEventFired', 15000);
     await S('Page.navigate', { url });
     await loaded;

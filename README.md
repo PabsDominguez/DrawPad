@@ -24,14 +24,16 @@ expensive. DrawPad keeps the conversation visual for you and textual for the age
 - **Checked before you see it.** Every design is checked for cut-off text, overlaps, tiny text, low contrast,
   broken images and small tap targets, so the agent catches those problems instead of you.
 - **Feels like a design tool.** Infinite canvas, frames, comment threads, drawing tools, Figma-style shortcuts.
-- **Local and private.** Everything runs on your Mac and the board is a folder in your project. No account, no
+- **Local and private.** Everything runs on your computer and the board is a folder in your project. No account, no
   cloud.
 
-> Status: early, used daily on real projects. macOS only for now.
+> Status: early, used daily on real projects on macOS. Windows and Linux should work but are untested so far.
 
 ## What you need
 
-- **macOS.**
+- **macOS** (tested daily). **Windows or Linux** also run DrawPad, but are untested: please report what breaks.
+  There, boards open in your browser (the DrawPad window app is macOS only) and `capture sim` (iOS Simulator)
+  isn't available.
 - **Node.js 22.18 or newer.** Check with `node -v` in Terminal; get it from [nodejs.org](https://nodejs.org)
   or with `brew install node`.
 - **git**, to download and update DrawPad. Most Macs that have had developer tools installed already have it;
@@ -49,9 +51,12 @@ git clone https://github.com/PabsDominguez/DrawPad.git ~/DrawPad
 ~/DrawPad/install.sh
 ```
 
+On Windows, in PowerShell (from the cloned folder: `git clone https://github.com/PabsDominguez/DrawPad.git`,
+then `cd DrawPad`): `.\install.ps1`. On Linux, `./install.sh` works too, or run `npm link` then `drawpad setup`.
+
 This checks the list above, adds the `drawpad` command and installs DrawPad's instructions for agents.
 
-**Board in its own window, or in your browser.** By default the installer also adds **DrawPad.app**, a small
+**Board in its own window, or in your browser (macOS).** By default the installer also adds **DrawPad.app**, a small
 window just for boards with its own Dock icon (it's built on your Mac, which needs the Xcode command line tools:
 `xcode-select --install`). If you'd rather have boards open as a tab in your usual browser, install with
 `~/DrawPad/install.sh --no-app`. You can switch later with `drawpad setup --no-app` or `drawpad setup --app`.

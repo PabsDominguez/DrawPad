@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Windows and Linux (untested):** DrawPad no longer needs macOS-only tools. Image sizes come from file
+  headers, thumbnails and `look` JPGs from the hidden Chromium, boards open in the default browser, Chrome/Edge/
+  Brave/Chromium are found in their Windows and Linux places, per-user data lives in `%APPDATA%\DrawPad` or
+  `~/.config/drawpad`. New `install.ps1` for Windows. The window app and `capture sim` stay macOS only.
+  Platform differences live in `src/platform.ts`; macOS behaves as before.
+- Fix: an agent update's glow no longer disappears when the board re-renders during it.
 - README rewritten shorter and plainer for designers; the CLI, hooks, files, troubleshooting and internals
   moved to [docs/details.md](docs/details.md). Docs speak of agents in general, with a table for connecting
   Claude Code and others.
