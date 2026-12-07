@@ -2,7 +2,8 @@
 
 DrawPad is a shared visual board for one human and one coding agent. The agent puts things on it
 (screenshots, notes, HTML/SVG designs of anything); the human reacts with pinned comments, drawings, notes and frames;
-the agent reads that feedback as compact text. Design and decisions: `SPEC.md`. Install and controls: `README.md`.
+the agent reads that feedback as compact text. Design and decisions: `SPEC.md`. Install and controls: `README.md` (kept short, for designers);
+the CLI, hooks, files and troubleshooting: `docs/details.md`.
 
 ## Priorities (in order)
 1. **Agent token cost.** Everything the agent reads (`drawpad board`, `drawpad feedback`, the hook line) is

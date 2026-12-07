@@ -1,7 +1,7 @@
 # DrawPad: design notes
 
-What DrawPad is and how to use it: [README.md](README.md). This file records how it is designed and why, for
-people changing it. Codebase notes and rules: [CLAUDE.md](CLAUDE.md).
+What DrawPad is and how to use it: [README.md](README.md) and [docs/details.md](docs/details.md).
+This file records how it is designed and why, for people changing it. Codebase notes and rules: [CLAUDE.md](CLAUDE.md).
 
 ## Purpose
 

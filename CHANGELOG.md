@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- README rewritten shorter and plainer for designers; the CLI, hooks, files, troubleshooting and internals
+  moved to [docs/details.md](docs/details.md).
+
 ## 0.2.0 (2026-12-06)
 
 Better designs from agents, and a session that no longer looks busy while it waits for you.
