@@ -34,6 +34,7 @@ export function serve(root: string, port = 0): Promise<number> {
 
   const ops: Record<string, (a: any) => string | Promise<string>> = {
     add: a => a.kind === 'html' ? store.addDesign(a) : store.add(a),
+    capture: a => store.capture(a),
     many: async a => {
       const out: string[] = [];
       for (const x of a.items as any[]) { try { out.push(await (x.kind === 'html' ? store.addDesign(x) : store.add(x))); } catch (e) { out.push(`${x.key ?? '?'} error: ${(e as Error).message}`); } }

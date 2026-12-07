@@ -5,6 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findRoot, paths, ensureDirs, codeStamp, preferredPort, projects, remember, CHROME } from './project.ts';
 import { Store } from './store.ts';
+import { imageSize } from './images.ts';
 import { IS_MAC, IS_WIN, DATA_DIR, openUrl } from './platform.ts';
 import { hookLine } from './report.ts';
 
@@ -17,22 +18,25 @@ const HELP = `drawpad: shared visual board for a human and an agent
       Link project files (css, fonts, images) by relative path; don't embed base64.
       Result: problems (clipping, fonts, overlaps, cut text, <11px, contrast, data-tap <44) or "checks ok"; a re-add
       only lists new ones. data-drawpad-ignore on an element skips its checks (deliberate choices)
+      add flags: [--below K | --right-of K | --in-row-with K | --at x,y] [--width W] [--height H] [--no-push]
+      [--note N] [--commit C] [--launch L] [--files a,b]. Phone design: --width 393 (or the device's width).
+      --note: a note card under it (why this option; kept until you pass a new one; moves and archives with it)
+      Same file again = "unchanged", no new version. Images land at their real CSS size unless --width.
+  add --many items.json                   [{kind,key,path|text|url,section,...}]
+  capture url <url|file.html> --key K [--width 390] [--height H] [add flags]
+      screenshot of a page (your running app, a site, a local file) at that CSS width -> image item
+  capture sim --key K [--bundle ID --launch "args"] [--wait S] [add flags]
+      iOS Simulator screenshot -> image item; --bundle relaunches the app with --launch first
   outline <key> [--boxes]                 a design's visible text (x,y wxh size [b] text); --boxes adds
                                           images and visible boxes [selector bg]
   title <key> "Title"                     rename an item (no new version)
-      [--below K | --right-of K | --in-row-with K | --at x,y] [--width W] [--height H] [--no-push]
-      [--note N] [--commit C] [--launch L] [--files a,b]   same key = new version
-      --note: a note card under it on the board (why this option; kept until you pass a new one)
-  add --many items.json                   [{kind,key,path|text|url,section,...}]
-  capture sim --key K [--bundle ID --launch "args"] [--wait S] [add flags]
-      simulator screenshot -> image item; --bundle relaunches the app with --launch first
   drop <key> [--version N]                remove one version (default latest)
   feedback [--since REV] [--crops] [--json] [--section S]   sent human feedback, marks it delivered;
       --section: only feedback about that section (boards shared by several agents)
   look <key> | --section S                small jpg of a design's render at 1x, or of a whole section as laid
                                           out (does the set work together?): open it to judge before showing
   crop <comment>                          path of a comment's crop png
-  reply <comment> "text"     done <comment> [--artifact K]
+  reply <comment> "text" [--done]   done <comment|drawing> [--artifact K]   (--done: reply and mark done)
   arrow <from> <to> [--point x,y] [--label L]   pin a note to a spot: add text, then arrow it to an image --point 0..1
   section "Title" [keys...]  move <key> --at x,y  archive|restore <key>
   hook                       Claude Code hook (UserPromptSubmit, PostToolUse, Stop): hands sent feedback to
@@ -49,7 +53,7 @@ const HELP = `drawpad: shared visual board for a human and an agent
                              tried, what happened, what would help). Saved locally; prints a GitHub issue link
                              for the human to review and post.`;
 
-const BOOL = new Set(['no-push', 'no-app', 'app', 'crops', 'json', 'help', 'quiet', 'feedback', 'boxes']);
+const BOOL = new Set(['no-push', 'no-app', 'app', 'done', 'crops', 'json', 'help', 'quiet', 'feedback', 'boxes']);
 const KNOWN = new Set([...BOOL, 'height', 'port', 'since', 'timeout', 'version', 'wait', 'width', 'at', 'point', 'artifact', 'below', 'bundle',
   'color', 'commit', 'files', 'in-row-with', 'key', 'label', 'launch', 'many', 'note', 'right-of', 'section', 'title']);
 const argv = process.argv.slice(2);
@@ -281,7 +285,14 @@ async function main() {
       return out(await op({ op: 'add', ...addArgs(kind, pos.shift()) }));
     }
     case 'capture': {
-      if (pos[0] !== 'sim') fail('capture sim --key K (capture url comes in step 4)');
+      if (pos[0] === 'url') { // a page at a CSS width (phone widths work too); local files by path
+        const u = pos[1] ?? fail('capture url <url|file.html> --key K [--width 390] [--height H]');
+        const url = /^(https?|file):\/\//i.test(u) ? u : path.resolve(u);
+        if (!/^https?:/i.test(url) && !fs.existsSync(url.replace(/^file:\/\//, ''))) fail(`no file ${u}`);
+        const a = { ...addArgs('text'), kind: 'image' };
+        return out(await op({ op: 'capture', ...a, url }));
+      }
+      if (pos[0] !== 'sim') fail('capture url <url|file> --key K [--width W] | capture sim --key K');
       if (!IS_MAC) fail('capture sim needs the iOS Simulator (macOS); save a screenshot and use: drawpad add image <file> --key K');
       const bundle = str('bundle');
       if (bundle) {
@@ -292,7 +303,10 @@ async function main() {
       if (wait) await new Promise(r => setTimeout(r, wait * 1000));
       const tmp = path.join(os.tmpdir(), `drawpad-sim-${Date.now()}.png`);
       execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', tmp], { stdio: 'ignore' });
-      const res = await op({ op: 'add', ...addArgs('image', tmp) });
+      // Simulator shots are device pixels: iPhones 3x, iPads 2x, so they land at the size of a design of that screen.
+      const px = imageSize(tmp)?.[0], sa = addArgs('image', tmp);
+      if (px && !sa.width) sa.width = Math.round(px / (px > 1400 ? 2 : 3));
+      const res = await op({ op: 'add', ...sa });
       fs.rmSync(tmp, { force: true });
       return out(res);
     }
@@ -326,7 +340,10 @@ async function main() {
       return out(`.drawpad/assets/${it.comment.crop}`);
     }
     case 'drop': return out(await op({ op: 'drop', id: pos[0], version: num('version') }));
-    case 'reply': return out(await op({ op: 'reply', id: pos[0], text: pos.slice(1).join(' '), by: 'agent' }));
+    case 'reply': { // --done: reply and mark it done in one call
+      const r = await op({ op: 'reply', id: pos[0], text: pos.slice(1).join(' '), by: 'agent' });
+      return out(fl.done ? r + '\n' + await op({ op: 'done', id: pos[0], artifact: str('artifact') }) : r);
+    }
     case 'done': return out(await op({ op: 'done', id: pos[0], artifact: str('artifact') }));
     case 'arrow': return out(await op({ op: 'arrow', from: pos[0], to: pos[1], toPoint: pair('point'), label: str('label'), by: 'agent' }));
     case 'section': return out(await op({ op: 'section', title: pos[0], keys: pos.slice(1) }));

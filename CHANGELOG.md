@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+From a QA round: three fresh agents used DrawPad from the skill alone on three projects, through a full
+feedback round.
+- **`capture url <url|file> --width W`:** a screenshot of a page at any CSS width (phone widths too), rendered
+  by the hidden Chromium. Agent screenshots now land at their real size, comparable with designs (Retina
+  PNGs read their scale; Simulator shots divide by the device scale); the human's pastes stay small.
+- **Drawings can be closed:** `drawpad done m-12`. `reply` on a drawing says what to do instead.
+  `reply ... --done` replies and marks done in one call.
+- **Note cards follow their design** when it moves, archives or is restored; a new `--note` stays under it.
+- Re-adding a design with a new `--width` resizes its box (it used to keep the old one and scale up 3x).
+- Re-adding an unchanged design or image says "unchanged" instead of making an identical version.
+- Adding to an archived key restores it.
+- Checks: colours from `color-mix()`, `oklch()` and other modern CSS are read right (contrast and the
+  element under a pin were wrong); text cut with `text-overflow: ellipsis` and pages clipped with
+  `overflow: hidden` aren't reported; long lists say "+N more".
+- Sections placed beside another (`--right-of`) are pushed right, not down.
+- Clearer text: `board` separates open comments from done ones and hides done drawings; the `feedback` header
+  counts only what's there ("2 comments, 1 drawing").
+- CI runs on macOS, Windows and Linux. `DRAWPAD_NOT_MAC=1` runs the Windows/Linux code paths on a Mac.
+
 - **Windows and Linux (untested):** DrawPad no longer needs macOS-only tools. Image sizes come from file
   headers, thumbnails and `look` JPGs from the hidden Chromium, boards open in the default browser, Chrome/Edge/
   Brave/Chromium are found in their Windows and Linux places, per-user data lives in `%APPDATA%\DrawPad` or

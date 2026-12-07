@@ -23,8 +23,9 @@ function png(file, rgb) {
   fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ch('IHDR', ihdr), ch('IDAT', zlib.deflateSync(raw)), ch('IEND', Buffer.alloc(0))]));
 }
 png(path.join(dir, 'a.png'), [30, 30, 140]);
-dp('add', 'image', 'a.png', '--key', 's1', '--section', 'Screens');
-dp('add', 'image', 'a.png', '--key', 's2', '--section', 'Screens');
+png(path.join(dir, 'b.png'), [140, 30, 30]);
+dp('add', 'image', 'a.png', '--key', 's1', '--section', 'Screens', '--width', '300');
+dp('add', 'image', 'a.png', '--key', 's2', '--section', 'Screens', '--width', '300');
 fs.writeFileSync(path.join(dir, 'page.css'), 'body{margin:0;background:#123;color:#fff;font:40px system-ui}');
 fs.writeFileSync(path.join(dir, 'page.html'), '<!doctype html><link rel=stylesheet href=page.css><h1 id=t>Design</h1><div style="height:300px"></div>');
 fs.writeFileSync(path.join(dir, 'tiny.html'), '<!doctype html><p style="font-size:9px">fine print</p>');
@@ -158,7 +159,7 @@ try {
   const fb = await (await fetch(URL_ + 'api/feedback', { method: 'POST', body: '{}' })).text();
   await sleep(800);
   check('comment shows read by agent', (await ev(`document.querySelector('.item.cm').textContent`)).includes('read by agent'));
-  dp('add', 'image', 'a.png', '--key', 's1'); await sleep(900);
+  dp('add', 'image', 'b.png', '--key', 's1'); await sleep(900);
   check('agent update shows on the comment', (await ev(`document.querySelector('.item.cm').textContent`)).includes('Agent updated it (v2)'));
   check('top bar says agent read it', (await ev(`document.querySelector('#hint').textContent`)).includes('Agent read your feedback'));
   check('note reported near s2', /new text near s2/.test(fb), fb);
@@ -207,6 +208,7 @@ try {
   // Agent activity: the hook marks the agent working (pill); an agent update glows where it lands.
   execFileSync(process.execPath, [BIN, 'hook'], { cwd: dir, input: '{"hook_event_name":"PostToolUse"}' }); await sleep(800);
   check('agent working pill', await ev(`(()=>{const a=document.querySelector('#agent');return !a.hidden && a.textContent})()`) === 'Agent working');
+  fs.appendFileSync(path.join(dir, 'page.html'), '<p>Updated</p>');
   dp('add', 'html', 'page.html', '--key', 'web'); await sleep(900);
   check('agent update glows', await ev(`document.querySelector('[data-id="${(await byKey('web')).id}"]').classList.contains('glow')`));
   dp('title', 'web', 'Web page'); await sleep(700); // a re-render (late thumbnail, a title) keeps the glow
@@ -298,6 +300,7 @@ try {
   { // --height sticks on re-add; --note becomes a card under the design and survives a re-add without --note.
     fs.writeFileSync(path.join(dir, 'tall.html'), '<!doctype html><body style="margin:0"><div style="height:1200px;background:#345"></div>');
     dp('add', 'html', 'tall.html', '--key', 'tall', '--width', '390', '--height', '844', '--note', 'Why: calm.', '--at', '12000,0');
+    fs.writeFileSync(path.join(dir, 'tall.html'), '<!doctype html><body style="margin:0"><div style="height:1200px;background:#356"></div>');
     dp('add', 'html', 'tall.html', '--key', 'tall');
     const t = await byKey('tall'), n = await byKey('tall-note');
     check('--height kept on re-add', t.h === 844 && t.versions.length === 2, t.h);
@@ -313,7 +316,36 @@ try {
     const ov = dp('add', 'html', 'over.html', '--key', 'over', '--width', '390', '--at', '13000,0');
     check('overlap check names text running into a button', /overlapping \(1\): p:nth-child\(1\) "Maps that work offli" × button "Get started"/.test(ov), ov);
     const t0 = Date.now(), ls = dp('look', '--section', 'screens');
-    check('look --section renders the set as one jpg', ls.endsWith('section-Screens.look.jpg') && fs.existsSync(path.join(dir, ls)) && Date.now() - t0 < 15000, [ls, Date.now() - t0]); }
+    check('look --section renders the set as one jpg', ls.endsWith('section-Screens.look.jpg') && fs.existsSync(path.join(dir, ls)) && Date.now() - t0 < 15000, [ls, Date.now() - t0]);
+    // QA round (agents using DrawPad from the skill alone) found these.
+    const same = dp('add', 'html', 'over.html', '--key', 'over');
+    check('unchanged re-add makes no new version', /unchanged/.test(same) && (await byKey('over')).versions.length === 1, same);
+    fs.writeFileSync(path.join(dir, 'phone.html'), '<!doctype html><body style="margin:0"><div style="height:300px;background:#2a6"></div>');
+    dp('add', 'html', 'phone.html', '--key', 'phone', '--at', '14000,0');
+    dp('add', 'html', 'phone.html', '--key', 'phone', '--width', '393');
+    const ph = await byKey('phone');
+    check('re-add with a new width resizes the box', ph.w === 393 && ph.h === 300, [ph.w, ph.h]);
+    dp('add', 'html', 'phone.html', '--key', 'phone', '--note', 'Why: green');
+    const pn0 = await byKey('phone-note');
+    dp('move', 'phone', '--at', '14000,600');
+    const pn1 = await byKey('phone-note');
+    check('note card moves with its design', pn1.y === pn0.y + 600 && pn1.x === pn0.x, [pn0.y, pn1.y]);
+    dp('archive', 'phone');
+    check('note card archives with its design', (await byKey('phone-note')).state === 'archived');
+    const back = dp('add', 'html', 'phone.html', '--key', 'phone', '--height', '320');
+    check('adding to an archived key restores it', (await byKey('phone')).state === 'active' && (await byKey('phone-note')).state === 'active' && /restored/.test(back), back);
+    fs.writeFileSync(path.join(dir, 'mix.html'), '<!doctype html><body style="margin:0;font:16px system-ui"><div style="background:color-mix(in srgb, #ffcc00 15%, white);color:#222;padding:8px">Readable dark text on a pale tint</div><p style="width:80px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">A deliberately truncated long line</p><div style="width:600px;height:20px;background:#eee"></div><style>html,body{overflow:hidden}</style>');
+    const mx = dp('add', 'html', 'mix.html', '--key', 'mix', '--width', '390', '--at', '15000,0');
+    check('no false alarms: color-mix, ellipsis, clipped page', /checks ok/.test(mx), mx);
+    const cu = dp('capture', 'url', 'phone.html', '--key', 'cap', '--width', '360', '--at', '16000,0');
+    const cap = await byKey('cap');
+    check('capture url makes a screenshot at its CSS width', cap?.kind === 'image' && cap.w === 360 && cap.h === 300, cu);
+    await post({ op: 'mark', shape: 'rect', pts: [0.1, 0.1, 0.5, 0.5], on: 'phone', by: 'human' });
+    const mk = (await board()).items.filter(i => i.mark).at(-1).key;
+    const md = dp('done', mk);
+    check('done closes a drawing', /done/.test(md) && !new RegExp(mk + ' ').test(dp('board')), md);
+    let re = ''; try { dp('reply', mk, 'what does this mean?'); } catch (e) { re = String(e.stderr); }
+    check('reply on a drawing explains what to do', /drawings take no replies/.test(re), re); }
   check('existing board not announced', !dp('add', 'text', 'y', '--key', 'nn', '--no-push', '--at', '9000,9000').includes('new board'));
   check('no page errors', errs.length === 0, errs);
 } catch (e) { console.log('FAIL crashed:', e.message); failed++; }

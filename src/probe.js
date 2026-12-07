@@ -18,8 +18,18 @@ function sel(el) {
   return parts.join(' ') || 'body';
 }
 
-const hex = c => { const m = c.match(/[\d.]+/g); if (!m) return c; const [r, g, b, a] = m.map(Number); return a === 0 ? 'transparent' : '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join(''); };
-const rgb = c => (c.match(/[\d.]+/g) || []).map(Number);
+// Any CSS colour (rgb(), color(srgb …) from color-mix(), oklch(), …) as [r, g, b, a] 0..255 / 0..1, via a canvas.
+let cv;
+const rgb = c => {
+  if (!c || c === 'transparent') return [0, 0, 0, 0];
+  const m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(c);
+  if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+  cv ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  cv.clearRect(0, 0, 1, 1); cv.fillStyle = '#000'; cv.fillStyle = c; cv.fillRect(0, 0, 1, 1);
+  const [R, G, B, A] = cv.getImageData(0, 0, 1, 1).data;
+  return [R, G, B, A / 255];
+};
+const hex = c => { const [r, g, b, a] = rgb(c); return a === 0 ? 'transparent' : '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join(''); };
 const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
 // First solid background behind el; null when an image or gradient is in the way (contrast unknown).
 function bgOf(d, el) {
@@ -27,7 +37,7 @@ function bgOf(d, el) {
     const s = css(d, e);
     if (s.backgroundImage !== 'none') return null;
     const c = rgb(s.backgroundColor);
-    if (c.length && (c[3] === undefined || c[3] > 0.5)) return c;
+    if (c[3] > 0.5) return c.slice(0, 3);
   }
   return [255, 255, 255];
 }
@@ -37,7 +47,8 @@ const visible = (d, el) => { const s = css(d, el), r = el.getBoundingClientRect(
 function measure(d) {
   const b = d.body, c = css(d, b), r = d.createRange(); r.selectNodeContents(b);
   return { h: Math.ceil(r.getBoundingClientRect().bottom + parseFloat(c.paddingBottom) + parseFloat(c.marginBottom)),
-    sw: Math.max(d.documentElement.scrollWidth, b.scrollWidth),
+    // Clipped on purpose (overflow hidden/clip on html or body): not "cut".
+    sw: [d.documentElement, b].some(e => /hidden|clip/.test(css(d, e).overflowX)) ? d.documentElement.clientWidth : Math.max(d.documentElement.scrollWidth, b.scrollWidth),
     fails: [...new Set([...d.fonts].filter(x => x.status === 'error').map(x => x.family.replace(/["']/g, '')))] };
 }
 
@@ -79,7 +90,7 @@ function checks(d) {
     }
     if (t) {
       const r = textBox(d, el); if (r) texts.push({ el, t, r });
-      if ((el.scrollWidth > el.clientWidth + 1 && s.overflowX !== 'visible') || (el.scrollHeight > el.clientHeight + 1 && s.overflowY !== 'visible' && s.overflowY !== 'auto' && s.overflowY !== 'scroll'))
+      if ((el.scrollWidth > el.clientWidth + 1 && s.overflowX !== 'visible' && s.textOverflow !== 'ellipsis') || (el.scrollHeight > el.clientHeight + 1 && s.overflowY !== 'visible' && s.overflowY !== 'auto' && s.overflowY !== 'scroll'))
         cut.push(`${sel(el)} "${t.slice(0, 30)}"`);
       const fs = parseFloat(s.fontSize);
       if (fs < 11) tiny.push(`${sel(el)} ${fs}px`);
@@ -93,7 +104,7 @@ function checks(d) {
     }
     if (el.hasAttribute('data-tap')) { const r = el.getBoundingClientRect(); if (r.width < 44 || r.height < 44) tap.push(`${sel(el)} ${Math.round(r.width)}x${Math.round(r.height)}`); }
   }
-  const few = (a, label) => a.length ? [`${label} (${a.length}): ${a.slice(0, 3).join('; ')}${a.length > 3 ? '; …' : ''}`] : [];
+  const few = (a, label) => a.length ? [`${label} (${a.length}): ${a.slice(0, 3).join('; ')}${a.length > 3 ? `; +${a.length - 3} more` : ''}`] : [];
   const broken = [...d.images].filter(i => i.complete && !i.naturalWidth).map(i => (i.getAttribute('src') || '').slice(0, 60));
   return [...few(broken, 'images failed to load'), ...few(overlaps(d, texts, controls), 'overlapping'), ...few(cut, 'text cut off'), ...few(tiny, 'text under 11px'), ...few(low, 'low contrast'), ...few(tap, 'tap target under 44'), ];
 }

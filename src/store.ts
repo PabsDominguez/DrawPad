@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Board, By, Kind, Intent, Item, Mark, Reply, Section, Source, Version } from './types.ts';
 import { ensureDirs, paths, writeAtomic } from './project.ts';
-import { imageSize, makeThumb, thumbLater, toJpg, probeDesign, renderHtml, svgSize } from './images.ts';
+import { imageSize, pixelScale, makeThumb, thumbLater, toJpg, probeDesign, renderHtml, svgSize } from './images.ts';
 import { GAP, PAD, SECTION_GAP, contentBottom, imageBox, kindOf, moveSection, place, sectionRect, solid, textHeight } from './layout.ts';
 
 export interface AddArgs {
@@ -77,7 +77,11 @@ export class Store {
     const sec = a.section ? this.sectionByTitle(a.section)! : undefined; // before the item exists, so it doesn't count as content
     const n = this.nid();
     const key = a.key ?? `${a.kind === 'image' ? 'img' : a.kind}-${n}`;
-    const ver: Version = { v: it ? it.versions[it.versions.length - 1].v + 1 : 1, at: now() };
+    let ver: Version = { v: it ? it.versions[it.versions.length - 1].v + 1 : 1, at: now() };
+    let unchanged = false;
+    // Adding to an archived key brings it back (with its note card) instead of versioning it out of sight.
+    const restored = !!it && it.state !== 'active';
+    if (restored) this.setState(it!.key, 'active');
     if (a.note) ver.note = a.note;
 
     if (design) {
@@ -85,20 +89,26 @@ export class Store {
       const stem = `${key.replace(/[^\w.-]/g, '_')}-v${ver.v}`, prev = it?.versions.at(-1);
       if (!a.rendered) throw new Error('designs go through addDesign');
       const { w: cw, h: ch, warn } = a.rendered;
-      fs.renameSync(a.rendered.png, path.join(this.p.assets, stem + '.png'));
+      // Same pixels at the same size as the current version: no new version.
+      if (prev?.asset && prev.cw === cw && sameFile(a.rendered.png, path.join(this.p.assets, prev.asset))) unchanged = true;
+      if (!unchanged) fs.renameSync(a.rendered.png, path.join(this.p.assets, stem + '.png'));
       // Source copy for the live view; <base> points at its folder (served under /p/) so relative files load.
       const rel = path.relative(this.root, path.dirname(a.path)).split(path.sep).join('/');
       let src = fs.readFileSync(a.path, 'utf8');
       if (!rel.startsWith('..') && !/^[a-z]:/i.test(rel)) { const base = `<base href="/p/${rel ? encodeURI(rel) + '/' : ''}">`; src = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, m => m + base) : base + src; }
-      fs.writeFileSync(path.join(this.p.assets, stem + '.html'), src);
+      if (!unchanged) fs.writeFileSync(path.join(this.p.assets, stem + '.html'), src);
       // Known warnings (same as the previous version) are deliberate or already judged: one summary line instead.
       ver.warn = warn;
       const known = new Set(it?.versions.at(-1)?.warn ?? []), fresh = warn.filter(w => !known.has(w)), same = warn.length - fresh.length;
       renderWarn = [...fresh, ...(same ? [`(${same} known warning${same > 1 ? 's' : ''} unchanged)`] : [])];
-      Object.assign(ver, { asset: stem + '.png', html: stem + '.html', cw, pw: cw * 2, ph: ch * 2 });
-      const askedH = a.height ?? prev?.ch; if (askedH) ver.ch = askedH;
-      ver.thumb = makeThumb(path.join(this.p.assets, stem + '.png'), cw * 2);
-      thumbLater(path.join(this.p.assets, stem + '.png'), cw * 2, t => this.thumbDone(ver, t));
+      if (unchanged) { ver = prev!; renderWarn = renderWarn.filter(w => !w.startsWith('(')); }
+      else {
+        Object.assign(ver, { asset: stem + '.png', html: stem + '.html', cw, pw: cw * 2, ph: ch * 2 });
+        const askedH = a.height ?? prev?.ch; if (askedH) ver.ch = askedH;
+        const v2 = ver;
+        ver.thumb = makeThumb(path.join(this.p.assets, stem + '.png'), cw * 2);
+        thumbLater(path.join(this.p.assets, stem + '.png'), cw * 2, t => this.thumbDone(v2, t));
+      }
     } else if (a.kind === 'image') {
       let file: string;
       if (a.asset) file = path.join(this.p.assets, path.basename(a.asset));
@@ -108,8 +118,12 @@ export class Store {
         file = path.join(this.p.assets, name);
         fs.copyFileSync(a.path, file);
       } else throw new Error('image needs a path');
+      const last = it?.versions.at(-1);
+      if (a.path && last?.asset && sameFile(file, path.join(this.p.assets, last.asset)) && file !== path.join(this.p.assets, last.asset)) {
+        fs.rmSync(file, { force: true }); unchanged = true; ver = last;
+      }
       // A capture identical to another item's current image is usually a stale screenshot (wrong screen).
-      if (by === 'agent') {
+      if (by === 'agent' && !unchanged) {
         const bytes = fs.readFileSync(file);
         const twin = this.board.items.find(o => o.key !== key && o.kind === 'image' && o.state === 'active' && (() => {
           const f = o.versions.at(-1)?.asset; if (!f) return false;
@@ -118,10 +132,15 @@ export class Store {
         })());
         if (twin) renderWarn.push(`identical to ${twin.key} v${twin.versions.at(-1)!.v}: stale capture?`);
       }
-      const size = imageSize(file) ?? (a.pw && a.ph ? [a.pw, a.ph] : [800, 600]);
-      ver.asset = path.basename(file); [ver.pw, ver.ph] = size;
-      ver.thumb = makeThumb(file, size[0]);
-      thumbLater(file, size[0], t => this.thumbDone(ver, t));
+      if (!unchanged) {
+        const size = imageSize(file) ?? (a.pw && a.ph ? [a.pw, a.ph] : [800, 600]);
+        // The agent's screenshots land at their real size (CSS px), comparable with designs; the human's pastes small.
+        if (by === 'agent' && !a.width && !a.height) a.width = Math.min(2000, Math.round(size[0] / pixelScale(file)));
+        ver.asset = path.basename(file); [ver.pw, ver.ph] = size;
+        const v2 = ver;
+        ver.thumb = makeThumb(file, size[0]);
+        thumbLater(file, size[0], t => this.thumbDone(v2, t));
+      }
     } else if (a.kind === 'text') ver.text = a.text ?? '';
     else if (a.kind === 'link') { if (!a.url) throw new Error('link needs a url'); ver.url = a.url; }
 
@@ -130,17 +149,19 @@ export class Store {
         createdBy: by, round: this.board.round, createdAt: now(), rev, seenByHuman: by === 'human' };
       this.board.items.push(it);
     }
-    it.versions.push(ver);
+    if (!unchanged) it.versions.push(ver);
     it.rev = rev;
     if (a.title) it.title = a.title;
     if (a.color) it.color = a.color;
     if (a.source) it.source = a.source;
-    if (by === 'agent') it.seenByHuman = false;
+    if (by === 'agent') { if (!unchanged) it.seenByHuman = false; }
     else this.fromHuman(it, rev);
 
     // size
     if (design) {
-      if (isNew) [it.w, it.h] = [ver.cw!, Math.round(ver.ph! / 2)];
+      // New, or a new width asked for: the box takes the design's own size (else keep the human's scale).
+      const before = it.versions.at(unchanged ? -1 : -2);
+      if (isNew || (a.width && before?.cw !== ver.cw)) [it.w, it.h] = [ver.cw!, Math.round(ver.ph! / 2)];
       else it.h = Math.round(it.w * ver.ph! / ver.pw!);
     } else if (a.kind === 'image') {
       if (isNew || a.width || a.height) [it.w, it.h] = imageBox(ver.pw!, ver.ph!, a.width, a.height);
@@ -175,9 +196,10 @@ export class Store {
     // --note leaves the card as it was). Text items are notes already.
     if (a.note && a.kind !== 'text' && !a.key?.endsWith('-note')) {
       const nk = `${key}-note`, card = this.board.items.find(i => i.key === nk);
-      if (card?.versions.at(-1)?.text !== a.note) this.add({ kind: 'text', key: nk, text: a.note, below: key, width: it.w, by });
+      if (card?.versions.at(-1)?.text !== a.note) this.add({ kind: 'text', key: nk, text: a.note, below: key, width: it.w, noPush: !!card, by });
     }
-    return line(this, it) + [...renderWarn, ...problems].map(p => `\n  ! ${p}`).join('') + (design && !renderWarn.length ? '\n  checks ok' : '');
+    return line(this, it) + (unchanged ? ' unchanged (same as v' + ver.v + ', no new version)' : '') + (restored ? ' (restored from archive)' : '') +
+      [...renderWarn, ...problems].map(p => `\n  ! ${p}`).join('') + (design && !renderWarn.length && !unchanged ? '\n  checks ok' : '');
   }
 
   // Designs render first (async, in the shared headless Chrome), then go in like any add.
@@ -191,6 +213,16 @@ export class Store {
     try {
       const r = await renderHtml(a.path, png, cw, h);
       return this.add({ ...a, kind: 'html', rendered: { png, ...r } });
+    } finally { fs.rmSync(png, { force: true }); }
+  }
+
+  // A screenshot of a web page (URL or local file) at a CSS width, rendered by the hidden Chromium (works below
+  // the ~500px a headless window allows). Lands at its CSS size, like a design of the same width.
+  async capture(a: AddArgs & { url: string }): Promise<string> {
+    const png = path.join(this.p.assets, `.capture-${Date.now()}.png`), w = a.width ?? 1280;
+    try {
+      const r = await renderHtml(a.url, png, w, a.height);
+      return this.add({ ...a, kind: 'image', path: png, width: r.w, height: undefined, url: undefined, source: a.source ?? { note: a.url } });
     } finally { fs.rmSync(png, { force: true }); }
   }
 
@@ -247,6 +279,9 @@ export class Store {
     if (w) it.w = Math.round(w);
     if (h) it.h = Math.round(h);
     it.rev = rev;
+    // A design's note card moves with it.
+    const card = !it.key.endsWith('-note') && (dx || dy) ? this.board.items.find(i => i.key === `${it.key}-note` && i.state === 'active') : undefined;
+    if (card) { card.x += Math.round(dx); card.y += Math.round(dy); card.rev = rev; if (section !== undefined) card.section = section ?? undefined; }
     // Dragging never takes an item out of its section (the box stretches to follow it).
     // Dropping it inside another section's box moves it into that section.
     if (section !== undefined) it.section = section ?? undefined;
@@ -449,6 +484,8 @@ export class Store {
   setState(ref: string, state: Item['state']): string {
     const it = this.find(ref);
     it.state = state; it.rev = this.bump();
+    const card = it.key.endsWith('-note') ? undefined : this.board.items.find(i => i.key === `${it.key}-note`);
+    if (card && card.state !== state) { card.state = state; card.rev = it.rev; }
     // Arrows follow their ends: archived with either end, restored when both ends are back.
     for (const a of this.board.items) {
       if (a.kind !== 'arrow' || (a.from !== it.id && a.to !== it.id) || a.state === state) continue;
@@ -523,6 +560,7 @@ export class Store {
 
   reply(ref: string, text: string, by: By): string {
     const it = this.find(ref);
+    if (it.mark) throw new Error(`${it.key} is a drawing: drawings take no replies. drawpad done ${it.key} when handled; to ask about it, add a text note and arrow it to the spot`);
     if (!it.comment) throw new Error(`${it.key} is not a comment`);
     const rev = this.bump();
     it.comment.thread.push({ by, text, at: now(), ...(by === 'human' ? { sent: rev } : {}) });
@@ -567,7 +605,12 @@ export class Store {
 
   setStatus(ref: string, status: 'open' | 'addressed' | 'resolved', artifact?: string): string {
     const it = this.find(ref);
-    if (!it.comment) throw new Error(`${it.key} is not a comment`);
+    if (it.mark) { // a drawing: handled or not (it stays on the board for the human)
+      if (status === 'open') delete it.mark.done; else it.mark.done = true;
+      it.rev = this.bump(); this.save();
+      return `${it.key} ${status === 'open' ? 'open' : 'done'}`;
+    }
+    if (!it.comment) throw new Error(`${it.key} is not a comment or drawing`);
     it.comment.status = status;
     if (artifact) it.comment.artifact = this.find(artifact).key;
     it.rev = this.bump();
@@ -661,4 +704,9 @@ function migrate(b: Board): Board {
     for (const t of it.comment?.thread ?? []) if (t.by === 'human' && t.sent === undefined) t.sent = b.revision;
   }
   return b;
+}
+
+// Byte-identical files (cheap size check first).
+function sameFile(a: string, b: string): boolean {
+  try { return fs.statSync(a).size === fs.statSync(b).size && fs.readFileSync(a).equals(fs.readFileSync(b)); } catch { return false; }
 }

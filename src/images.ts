@@ -19,6 +19,22 @@ export function imageSize(file: string): [number, number] | null {
   try { return headerSize(file); } catch { return null; }
 }
 
+// Device pixels per CSS pixel of a PNG, from its pHYs chunk (macOS Retina screenshots say 144 dpi = 2). 1 if unknown.
+export function pixelScale(file: string): number {
+  try {
+    const fd = fs.openSync(file, 'r'), b = Buffer.alloc(4096);
+    const n = fs.readSync(fd, b, 0, b.length, 0); fs.closeSync(fd);
+    if (b.readUInt32BE(0) !== 0x89504e47) return 1;
+    for (let i = 8; i + 12 <= n;) {
+      const len = b.readUInt32BE(i), type = b.toString('ascii', i + 4, i + 8);
+      if (type === 'pHYs' && b[i + 16] === 1) return Math.min(4, Math.max(1, Math.round(b.readUInt32BE(i + 8) / 3779.53)));
+      if (type === 'IDAT') break;
+      i += 12 + len;
+    }
+  } catch { /* unreadable: 1 */ }
+  return 1;
+}
+
 function headerSize(file: string): [number, number] | null {
   const fd = fs.openSync(file, 'r'), b = Buffer.alloc(64 * 1024);
   const n = fs.readSync(fd, b, 0, b.length, 0); fs.closeSync(fd);
@@ -172,7 +188,7 @@ async function probe(S: (m: string, p?: object) => Promise<any>, call: string): 
 }
 
 export async function renderHtml(src: string, outPng: string, w: number, h?: number): Promise<{ w: number; h: number; warn: string[] }> {
-  let url = pathToFileURL(src).href, tmp: string | undefined;
+  let url = /^(https?|file):\/\//i.test(src) ? src : pathToFileURL(src).href, tmp: string | undefined;
   if (src.toLowerCase().endsWith('.svg')) {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'drawpad-r-'));
     const f = path.join(tmp, 'svg.html');

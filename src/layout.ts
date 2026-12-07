@@ -67,15 +67,21 @@ export function place(b: Board, it: Item, o: PlaceOpts): string[] {
   return problems;
 }
 
-// Pushes sections down when a section above has grown into them. Returns what moved.
+// Pushes sections down when a section above has grown into them; a section that sits beside it (starts right of
+// its middle, e.g. placed --right-of) moves right instead, so side-by-side layouts stay side by side.
 export function pushSections(b: Board): string[] {
   const moved: string[] = [];
-  const order = [...b.sections].sort((p, q) => sectionRect(b, p).y - sectionRect(b, q).y);
+  const order = [...b.sections].sort((p, q) => { const P = sectionRect(b, p), Q = sectionRect(b, q); return P.y - Q.y || P.x - Q.x; });
   for (let i = 0; i < order.length; i++) {
     const a = sectionRect(b, order[i]);
     for (let j = i + 1; j < order.length; j++) {
       const r = sectionRect(b, order[j]);
       if (!hit(a, r, SECTION_GAP / 2)) continue;
+      if (r.x > a.x + a.w / 2) {
+        const dx = a.x + a.w + SECTION_GAP - r.x;
+        if (dx > 0) { moveSection(b, order[j], dx, 0); moved.push(`pushed section "${order[j].title}" right ${Math.round(dx)}`); }
+        continue;
+      }
       const dy = a.y + a.h + SECTION_GAP - r.y;
       if (dy <= 0) continue;
       moveSection(b, order[j], 0, dy);

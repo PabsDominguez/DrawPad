@@ -38,13 +38,15 @@ export function boardText(s: Store, since?: number, section?: string): string {
   const arrows = vis.filter(i => i.kind === 'arrow' && i.state === 'active' && !byId.get(i.from!)?.comment);
   if (arrows.length) out.push('arrows: ' + arrows.map(a => `${byId.get(a.from!)?.key}->${byId.get(a.to!)?.key}${a.label ? `(${a.label})` : ''}`).join(', '));
 
-  const marks = b.items.filter(i => i.mark && i.state === 'active');
+  const marks = b.items.filter(i => i.mark && i.state === 'active' && !i.mark.done);
   if (marks.length) out.push(`drawings: ${marks.map(m => markText(b.items, m).split('\n')[0]).join('; ')}`);
 
   const comments = b.items.filter(i => i.comment && i.state === 'active' && !draft(i) && i.comment.status !== 'resolved');
   const todo = comments.filter(c => c.comment!.intent !== 'keep');
-  const cl = (c: Item) => `${c.key}${tag(c.comment!)}${c.comment!.status === 'addressed' ? ' [addressed]' : ''} on ${byId.get(c.comment!.target!)?.key} v${c.comment!.targetVersion}: "${clip(cur(c).text ?? '', 70)}"`;
-  if (todo.length) out.push(`open (${todo.length}):`, ...todo.map(cl));
+  const cl = (c: Item) => `${c.key}${tag(c.comment!)} on ${byId.get(c.comment!.target!)?.key} v${c.comment!.targetVersion}: "${clip(cur(c).text ?? '', 70)}"`;
+  const open = todo.filter(c => c.comment!.status === 'open'), done = todo.filter(c => c.comment!.status === 'addressed');
+  if (open.length) out.push(`open (${open.length}):`, ...open.map(cl));
+  if (done.length) out.push(`done, waiting for the human to resolve (${done.length}): ${done.map(c => c.key).join(', ')}`);
   const keep = comments.filter(c => c.comment!.intent === 'keep');
   if (keep.length) out.push('keep (no action): ' + keep.map(c => `${byId.get(c.comment!.target!)?.key} "${clip(cur(c).text ?? '', 40)}"`).join('; '));
   if (since === undefined) {
@@ -94,7 +96,8 @@ export function feedbackText(s: Store, o: FeedbackOpts): string {
   }).join('\n') : '';
   if (!total) return 'no new feedback' + owedText;
 
-  const out = [`feedback rev ${b.revision}: ${todo.length} comments${keep.length ? `, ${keep.length} keep` : ''}, ${news.length} new, ${reacts.length} reactions${marks.length ? `, ${marks.length} drawings` : ''}`];
+  const n = (k: number, w: string) => k ? `${k} ${w}${k > 1 ? 's' : ''}` : '';
+  const out = [`feedback rev ${b.revision}: ` + [n(todo.length, 'comment'), n(keep.length, 'keep'), n(marks.length, 'drawing'), n(news.length, 'new item'), n(reacts.length, 'reaction')].filter(Boolean).join(', ')];
   const pointTo = (it: Item) => b.items.filter(a => a.kind === 'arrow' && a.from === it.id && a.state === 'active').map(a => byId.get(a.to!)?.key).filter(Boolean);
   const com = (c: Item) => {
     const k = c.comment!, t = byId.get(k.target!);
@@ -141,7 +144,7 @@ export function feedbackText(s: Store, o: FeedbackOpts): string {
     out.push(`${r.it.key} reply on ${byId.get(k.target!)?.key ?? '?'} (${ctx})${r.t.edited ? ' (edited)' : ''}: ${r.t.text}`);
   }
   mark();
-  out.push('after acting: `drawpad done <comment>` or `drawpad reply <comment> "..."` so the human knows');
+  out.push('after acting: `drawpad done <comment|drawing>`, or `drawpad reply <comment> "..." [--done]`, so the human knows');
   return out.join('\n') + owedText;
 
   function mark() {

@@ -5,7 +5,9 @@ import { spawn, execFileSync } from 'node:child_process';
 
 // Everything that differs between macOS, Windows and Linux, in one place. macOS is the tested platform;
 // Windows and Linux use the same code with these swaps (no sips, no native app, no iOS Simulator).
-export const IS_MAC = process.platform === 'darwin', IS_WIN = process.platform === 'win32';
+// DRAWPAD_NOT_MAC=1 (development): run the Windows/Linux code paths on a Mac, to test them here
+// (set DRAWPAD_CHROME too, since Chrome isn't on the PATH there).
+export const IS_MAC = process.platform === 'darwin' && !process.env.DRAWPAD_NOT_MAC, IS_WIN = process.platform === 'win32';
 
 // Per-user DrawPad data (board list, render profiles, no-app flag).
 export const DATA_DIR = IS_MAC ? path.join(os.homedir(), 'Library', 'Application Support', 'DrawPad')

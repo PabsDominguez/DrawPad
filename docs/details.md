@@ -62,6 +62,7 @@ drawpad add image shot.png --key s1 [--title "Login"] [--below home | --right-of
 drawpad add text "Why: denser, calmer" --key why-a --right-of home
 drawpad add link https://example.com --key ref
 drawpad add --many items.json          # [{kind,key,path|text|url,section,...}] in one call
+drawpad capture url http://localhost:3000 --key s4 --width 390   # a page at any CSS width (local files too)
 drawpad capture sim --key s3 [--bundle com.me.app]   # iOS Simulator screenshot
 
 # Read the board and feedback
@@ -73,8 +74,8 @@ drawpad look --section "Home"          # the whole section in one small JPG, as 
 drawpad crop c-12                      # path of a comment's crop PNG, when you must see it
 
 # Answer
-drawpad done c-12                      # tell the human it's handled
-drawpad reply c-12 "Moved it 8px up; want it bolder?"
+drawpad done c-12                      # tell the human it's handled (comments and drawings)
+drawpad reply c-12 "Moved it 8px up; want it bolder?"   # add --done to also mark it handled
 
 # Arrange
 drawpad section "Onboarding" s1 s2     drawpad move s1 --at 0,800
