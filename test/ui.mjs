@@ -108,7 +108,9 @@ try {
   await drag([a.x - 30, a.y + 40], [b.r + 10, a.y + 80]);
   check('selection box selects both', (await ev(`document.querySelector('#selbar').textContent`)).startsWith('2 selected'));
   const x0 = (await byKey('s1')).x;
+  const under = await ev(`(()=>{const e=document.elementFromPoint(${a.cx},${a.cy});return e?e.tagName+'.'+e.className+' in '+(e.closest('.item')?.dataset.id||'-'):'none'})()`);
   await drag([a.cx, a.cy], [a.cx + 60, a.cy]);
+  if ((await byKey('s1')).x === x0) console.log('DBG group move: under', under, 'a', JSON.stringify(a), 'sel', await ev(`document.querySelector('#selbar').textContent`), 'view', await ev('innerWidth+"x"+innerHeight'));
   await check('group move', async () => (await byKey('s1')).x !== x0);
   await key('z', 'KeyZ', 4);
   await check('undo group move', async () => (await byKey('s1')).x === x0);
