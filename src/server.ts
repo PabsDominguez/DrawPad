@@ -127,7 +127,7 @@ export function serve(root: string, port = 0): Promise<number> {
         return execFile(process.execPath, ['--disable-warning=ExperimentalWarning', cli, 'url'], { cwd: to, timeout: 15000 },
           (e, out) => e ? send(res, 500, String(e)) : send(res, 200, out.trim()));
       }
-      if (p === '/api/look') return send(res, 200, await store.look(u.searchParams.get('key') ?? '', u.searchParams.get('section') ?? undefined));
+      if (p === '/api/look') return send(res, 200, await store.look(u.searchParams.get('key') ?? '', u.searchParams.get('section') ?? undefined, Number(u.searchParams.get('width')) || undefined));
       if (p === '/api/outline') { // a design's visible text with positions (x,y wxh size [b] text)
         const it = store.find(u.searchParams.get('key') ?? ''), v = it.versions.at(-1)!;
         if (!v.html || !v.cw || !v.ph) return send(res, 400, `${it.key} is not a design`);

@@ -349,7 +349,28 @@ try {
     const md = dp('done', mk);
     check('done closes a drawing', /done/.test(md) && !new RegExp(mk + ' ').test(dp('board')), md);
     let re = ''; try { dp('reply', mk, 'what does this mean?'); } catch (e) { re = String(e.stderr); }
-    check('reply on a drawing explains what to do', /drawings take no replies/.test(re), re); }
+    check('reply on a drawing explains what to do', /drawings take no replies/.test(re), re);
+    // Second QA pass.
+    fs.writeFileSync(path.join(dir, 'kit.css'), '.b{background:#246;color:#fff;padding:12px}');
+    fs.writeFileSync(path.join(dir, 'kit.html'), '<!doctype html><link rel=stylesheet href=kit.css><body style="margin:0;font:16px system-ui"><div style="display:grid;grid-template-columns:120px 120px;gap:60px;padding:20px"><button class=b>Save</button><button class=b>Cancel</button></div>');
+    dp('add', 'html', 'kit.html', '--key', 'kit', '--width', '400', '--at', '17000,0');
+    const later = new Date(Date.now() + 5000); fs.writeFileSync(path.join(dir, 'kit.css'), '.b{background:#264;color:#fff;padding:12px}'); fs.utimesSync(path.join(dir, 'kit.css'), later, later);
+    check('board flags a design whose css changed', /kit html .*stale: kit\.css changed/.test(dp('board')));
+    dp('add', 'text', 'see this', '--key', 'kitq', '--at', '17500,0');
+    const a1 = dp('arrow', 'kitq', 'kit', '--point', '0.3,0.2'), a2 = dp('arrow', 'kitq', 'kit', '--point', '0.6,0.2', '--label', 'gap');
+    const kq = (await byKey('kitq')).id;
+    check('arrow again updates it', /updated/.test(a2) && (await board()).items.filter(i => i.kind === 'arrow' && i.state === 'active' && i.from === kq).length === 1, [a1, a2]);
+    const mv = dp('move', 'kitq', '--at', '17000,10');
+    check('move reports an overlap', /overlaps kit/.test(mv), mv);
+    check('board lists overlaps', /overlapping \(\d+\): .*kit/.test(dp('board')));
+    dp('move', 'kitq', '--at', '17500,0');
+    await post({ op: 'comment', target: 'kit', text: 'more room here', point: [180 / 400, 40 / (await byKey('kit')).h], by: 'human' });
+    await sleep(2500); await post({ op: 'release' });
+    const kf = await (await fetch(URL_ + 'api/feedback', { method: 'POST', body: '{}' })).text();
+    check('pin in a gap names the nearest control, with px', /el: near .*"Cancel"/.test(kf) && /\(\d+,\d+px\)/.test(kf), kf);
+    dp('add', 'text', 'loose one', '--key', 'loose1', '--at', '18000,0');
+    const sc = dp('section', 'Kept', 'loose1');
+    check('a new section forms around items in place', /kept in place/.test(sc) && (await byKey('loose1')).x === 18000, sc); }
   check('existing board not announced', !dp('add', 'text', 'y', '--key', 'nn', '--no-push', '--at', '9000,9000').includes('new board'));
   check('no page errors', errs.length === 0, errs);
 } catch (e) {

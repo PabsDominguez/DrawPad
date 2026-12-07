@@ -110,13 +110,24 @@ function checks(d) {
 }
 
 // What a pin at (x, y) CSS px points at.
+// A pin in a gap of a container (a grid, a card list) names the nearest text or control within 40px instead.
 function elAt(d, x, y) {
-  let el = d.elementFromPoint(x, y);
+  let el = d.elementFromPoint(x, y), near = '';
   if (!el) return null;
+  const leaf = e => ownText(e) || /^(BUTTON|INPUT|SELECT|TEXTAREA|IMG|A)$/.test(e.tagName);
+  if (!leaf(el)) {
+    let best, bd = 40;
+    for (const c of el.querySelectorAll('*')) {
+      if (!leaf(c) || !visible(d, c)) continue;
+      const q = c.getBoundingClientRect(), dist = Math.hypot(Math.max(q.left - x, 0, x - q.right), Math.max(q.top - y, 0, y - q.bottom));
+      if (dist < bd) { bd = dist; best = c; }
+    }
+    if (best) { el = best; near = 'near '; }
+  }
   const r = el.getBoundingClientRect(), s = css(d, el), t = (el.innerText || '').replace(/\s+/g, ' ').trim();
   let bg = s.backgroundColor;
   for (let e = el; e && hex(bg) === 'transparent'; e = e.parentElement) bg = css(d, e).backgroundColor;
-  return `${sel(el)} ${Math.round(r.width)}x${Math.round(r.height)} bg ${hex(bg)} color ${hex(s.color)} ${parseFloat(s.fontSize)}px${t ? ` "${t.slice(0, 40)}"` : ''}`;
+  return `${near}${sel(el)} ${Math.round(r.width)}x${Math.round(r.height)} bg ${hex(bg)} color ${hex(s.color)} ${parseFloat(s.fontSize)}px ${s.fontFamily.split(',')[0].replace(/["']/g, '')}${t ? ` "${t.slice(0, 40)}"` : ''}`;
 }
 
 // Visible text with positions, top to bottom: lets the agent check content without reading an image.

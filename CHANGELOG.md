@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.1 (2026-12-07)
+
+The rest of the QA round's findings.
+- **Stale designs:** each design remembers the project files it uses (linked CSS and what it imports, fonts,
+  images, scripts). `drawpad board` flags a design when one changed: `stale: tokens.css changed, re-add`.
+- **Overlaps are reported:** `board` lists items lying on each other; `add` and `move` say when the result
+  overlaps something.
+- **`look --section` draws arrows and the human's drawings;** `look --width W` for more detail.
+- **Arrows:** the same two items again updates the arrow (point, label) instead of adding a second.
+- **Pins:** a pin in the gap of a grid or list names the nearest text or control ("near …"), with its font;
+  comments on designs also give the pin in CSS px, like drawings.
+- A new section made from items already on the board forms around them where they are.
+- Known warnings on a re-add are named ("known, unchanged: …") instead of only counted.
+
 ## 0.3.0 (2026-12-07)
 
 From a QA round: three fresh agents used DrawPad from the skill alone on three projects, through a full

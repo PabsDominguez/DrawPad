@@ -23,7 +23,8 @@ notes and frames, then press **Send to agent**. You read that as compact text. O
    drawings, replies. Act on it, then close every item so they know: `drawpad done <comment|drawing>`, or
    `drawpad reply <comment> "..." --done` (reply without `--done` when you need their answer). Comments have
    no type; read the text.
-4. `drawpad board` = terse view of what's there; `drawpad outline <key>` = a design's text and positions.
+4. `drawpad board` = terse view of what's there (flags overlapping items, and designs whose CSS or images
+   changed since they were added: re-add those); `drawpad outline <key>` = a design's text and positions.
    `drawpad crop <comment>` gives the crop PNG of a comment when you need to see it.
 
 ## Designing well (a process; the taste comes from the project and the human, not from you)

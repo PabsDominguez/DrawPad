@@ -1,6 +1,6 @@
 import type { Item } from './types.ts';
 import type { Store } from './store.ts';
-import { kindOf } from './layout.ts';
+import { kindOf, overlapping } from './layout.ts';
 
 // Compact text views for the agent. Every byte here costs tokens: keep it terse.
 
@@ -24,6 +24,8 @@ export function boardText(s: Store, since?: number, section?: string): string {
     else if (!it.seenByHuman) d += ' *';
     if (it.title) d += ` "${clip(it.title, 40)}"`;
     if (it.reaction?.sent !== undefined) d += ` ${it.reaction.kind}d`;
+    const st = s.stale(it);
+    if (st.length) d += ` stale: ${st.slice(0, 2).map(f => f.split('/').pop()).join(', ')}${st.length > 2 ? ` +${st.length - 2}` : ''} changed, re-add`;
     return d;
   };
   const listable = vis.filter(i => i.kind !== 'arrow' && i.kind !== 'mark' && !i.comment && (i.state === 'active' || since !== undefined));
@@ -38,6 +40,10 @@ export function boardText(s: Store, since?: number, section?: string): string {
   const arrows = vis.filter(i => i.kind === 'arrow' && i.state === 'active' && !byId.get(i.from!)?.comment);
   if (arrows.length) out.push('arrows: ' + arrows.map(a => `${byId.get(a.from!)?.key}->${byId.get(a.to!)?.key}${a.label ? `(${a.label})` : ''}`).join(', '));
 
+  if (since === undefined && !section) {
+    const ov = overlapping(b);
+    if (ov.length) out.push(`overlapping (${ov.length}): ${ov.slice(0, 5).map(([p, q]) => `${p} × ${q}`).join(', ')}${ov.length > 5 ? ` +${ov.length - 5}` : ''} (move one)`);
+  }
   const marks = b.items.filter(i => i.mark && i.state === 'active' && !i.mark.done);
   if (marks.length) out.push(`drawings: ${marks.map(m => markText(b.items, m).split('\n')[0]).join('; ')}`);
 
@@ -103,7 +109,11 @@ export function feedbackText(s: Store, o: FeedbackOpts): string {
     const k = c.comment!, t = byId.get(k.target!);
     const now = t ? cur(t).v : 0;
     let l = `${c.key}${tag(k)} on ${t?.key} v${k.targetVersion}${now > (k.targetVersion ?? 0) ? ` (now v${now})` : ''}`;
-    if (k.point) l += ` @${k.point.map(v => v.toFixed(2)).join(',')}`;
+    if (k.point) {
+      l += ` @${k.point.map(v => v.toFixed(2)).join(',')}`;
+      const tv = t && cur(t);
+      if (tv?.cw && tv.ph) l += ` (${Math.round(k.point[0] * tv.cw)},${Math.round(k.point[1] * tv.ph / 2)}px)`; // designs: CSS px, like drawings
+    }
     if (k.region) l += ` region ${k.region[2].toFixed(2)}x${k.region[3].toFixed(2)}`;
     if (k.crop && !o.crops) l += ' (crop)';
     const lines = [`${l}: ${cur(c).text}`];

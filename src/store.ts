@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Board, By, Kind, Intent, Item, Mark, Reply, Section, Source, Version } from './types.ts';
 import { ensureDirs, paths, writeAtomic } from './project.ts';
 import { imageSize, pixelScale, makeThumb, thumbLater, toJpg, probeDesign, renderHtml, svgSize } from './images.ts';
-import { GAP, PAD, SECTION_GAP, contentBottom, imageBox, kindOf, moveSection, place, sectionRect, solid, textHeight } from './layout.ts';
+import { GAP, PAD, SECTION_GAP, contentBottom, imageBox, kindOf, moveSection, overlapping, place, sectionRect, solid, textHeight } from './layout.ts';
 
 export interface AddArgs {
   kind: 'image' | 'text' | 'link' | 'html';
@@ -12,7 +12,7 @@ export interface AddArgs {
   at?: [number, number]; below?: string; rightOf?: string; inRowWith?: string; noPush?: boolean;
   width?: number; height?: number; pw?: number; ph?: number;
   source?: Source; note?: string; by?: By; color?: string;
-  rendered?: { png: string; w: number; h: number; warn: string[] }; // designs: made by addDesign
+  rendered?: { png: string; w: number; h: number; warn: string[]; deps?: string[] }; // designs: made by addDesign
 }
 
 const now = () => new Date().toISOString();
@@ -100,10 +100,13 @@ export class Store {
       // Known warnings (same as the previous version) are deliberate or already judged: one summary line instead.
       ver.warn = warn;
       const known = new Set(it?.versions.at(-1)?.warn ?? []), fresh = warn.filter(w => !known.has(w)), same = warn.length - fresh.length;
-      renderWarn = [...fresh, ...(same ? [`(${same} known warning${same > 1 ? 's' : ''} unchanged)`] : [])];
-      if (unchanged) { ver = prev!; renderWarn = renderWarn.filter(w => !w.startsWith('(')); }
+      const knownList = warn.filter(w => known.has(w)).map(w => w.length > 50 ? w.slice(0, 49) + '…' : w);
+      renderWarn = [...fresh, ...(same ? [`(known, unchanged: ${knownList.slice(0, 2).join('; ')}${same > 2 ? `; +${same - 2}` : ''})`] : [])];
+      if (unchanged) { ver = prev!; ver.checked = now(); renderWarn = renderWarn.filter(w => !w.startsWith('(')); }
       else {
         Object.assign(ver, { asset: stem + '.png', html: stem + '.html', cw, pw: cw * 2, ph: ch * 2 });
+        const deps = (a.rendered.deps ?? []).map(f => path.relative(this.root, f).split(path.sep).join('/')).filter(f => f && !f.startsWith('..') && !f.startsWith('.drawpad'));
+        if (deps.length) ver.deps = deps;
         const askedH = a.height ?? prev?.ch; if (askedH) ver.ch = askedH;
         const v2 = ver;
         ver.thumb = makeThumb(path.join(this.p.assets, stem + '.png'), cw * 2);
@@ -191,6 +194,7 @@ export class Store {
     }
     if (a.kind === 'link' && by === 'human' && !a.title) this.fetchTitle(it, ver.url!);
     if (card && !(a.note && a.note !== card.versions.at(-1)?.text)) { card.w = it.w; card.rev = rev; place(this.board, card, { below: it, noPush: true }); }
+    if (by === 'agent') { const ov = overlapping(this.board, it).map(([p, q]) => p === it!.key ? q : p); if (ov.length) problems.push(`overlaps ${ov.join(', ')}`); }
     this.save();
     // --note on a design or image: a note card under it, as wide as it (same key + "-note"; a re-add without
     // --note leaves the card as it was). Text items are notes already.
@@ -216,6 +220,14 @@ export class Store {
     } finally { fs.rmSync(png, { force: true }); }
   }
 
+  // Project files that changed after this design was rendered (the design needs a re-add to show them).
+  stale(it: Item): string[] {
+    const v = it.versions.at(-1);
+    if (!v?.deps || it.state !== 'active') return [];
+    const t = Date.parse(v.checked ?? v.at);
+    return v.deps.filter(f => { try { return fs.statSync(path.join(this.root, f)).mtimeMs > t + 1000; } catch { return false; } });
+  }
+
   // A screenshot of a web page (URL or local file) at a CSS width, rendered by the hidden Chromium (works below
   // the ~500px a headless window allows). Lands at its CSS size, like a design of the same width.
   async capture(a: AddArgs & { url: string }): Promise<string> {
@@ -234,7 +246,7 @@ export class Store {
   }
 
   // A small JPG to look at (path): one design at 1x, or a whole section laid out as on the board.
-  async look(ref: string, section?: string): Promise<string> {
+  async look(ref: string, section?: string, width?: number): Promise<string> {
     const jpg = toJpg;
     if (section) {
       const sec = this.sectionByTitle(section, false);
@@ -249,16 +261,38 @@ export class Store {
         return i.kind === 'image' && v.asset ? `<img src="${encodeURI(v.asset)}" style="position:absolute;${pos}">`
           : `<div style="position:absolute;${pos};box-sizing:border-box;padding:10px;background:#fff;border:1px solid #ccc;font:13px/1.4 -apple-system,sans-serif;overflow:hidden">${esc(v.text ?? '')}</div>`;
       }).join('');
+      // Arrows and drawings as the human sees them (agents check that an arrow points at the right spot).
+      const by = new Map(m.map(i => [i.id, i]));
+      const line = (x1: number, y1: number, x2: number, y2: number, c: string, head: boolean) =>
+        `<line x1="${x1 - x0}" y1="${y1 - y0}" x2="${x2 - x0}" y2="${y2 - y0}" stroke="${c}" stroke-width="3"${head ? ' marker-end="url(#h)"' : ''}/>`;
+      const svg: string[] = [];
+      for (const a of this.board.items.filter(i => i.kind === 'arrow' && i.state === 'active' && by.has(i.from!) && by.has(i.to!))) {
+        const f = by.get(a.from!)!, t = by.get(a.to!)!, [px, py] = a.toPoint ?? [0.5, 0.5];
+        const tx = t.x + px * t.w, ty = t.y + py * t.h, fx = Math.max(f.x, Math.min(tx, f.x + f.w)), fy = Math.max(f.y, Math.min(ty, f.y + f.h));
+        svg.push(line(fx, fy, tx, ty, '#e5484d', true));
+        if (a.label) svg.push(`<text x="${(fx + tx) / 2 - x0}" y="${(fy + ty) / 2 - y0 - 6}" font-size="13" font-family="sans-serif" fill="#e5484d">${esc(a.label)}</text>`);
+      }
+      for (const k of this.board.items.filter(i => i.mark && i.state === 'active' && (!i.mark.on || by.has(i.mark.on)))) {
+        const on = k.mark!.on ? by.get(k.mark!.on) : undefined, p = k.mark!.pts;
+        const [x1, y1, x2, y2] = on ? [on.x + p[0] * on.w, on.y + p[1] * on.h, on.x + p[2] * on.w, on.y + p[3] * on.h] : p;
+        if (!on && (Math.max(x1, x2) < x0 || Math.min(x1, x2) > x0 + W || Math.max(y1, y2) < y0 || Math.min(y1, y2) > y0 + H)) continue;
+        const c = '#f76b15', sh = k.mark!.shape, L = Math.min(x1, x2) - x0, T = Math.min(y1, y2) - y0, w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
+        svg.push(sh === 'rect' ? `<rect x="${L}" y="${T}" width="${w}" height="${h}" fill="none" stroke="${c}" stroke-width="3"/>`
+          : sh === 'ellipse' ? `<ellipse cx="${L + w / 2}" cy="${T + h / 2}" rx="${w / 2}" ry="${h / 2}" fill="none" stroke="${c}" stroke-width="3"/>`
+          : line(x1, y1, x2, y2, c, sh === 'arrow'));
+      }
+      const overlay = svg.length ? `<svg width="${W}" height="${H}" style="position:absolute;left:0;top:0"><defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>${svg.join('')}</svg>` : '';
       const slug = sec.title.replace(/\W+/g, '_'), html = path.join(this.p.assets, `.look-${slug}.html`), png = path.join(this.p.assets, `.look-${slug}.png`);
       const dst = path.join(this.p.assets, `section-${slug}.look.jpg`);
-      fs.writeFileSync(html, `<!doctype html><body style="margin:0;background:#e8e8e8;position:relative;width:${W}px;height:${H}px">${body}`);
-      try { await renderHtml(html, png, W, H); await jpg(png, dst, Math.min(1000, W)); } finally { fs.rmSync(html, { force: true }); fs.rmSync(png, { force: true }); }
+      fs.writeFileSync(html, `<!doctype html><body style="margin:0;background:#e8e8e8;position:relative;width:${W}px;height:${H}px">${body}${overlay}`);
+      try { await renderHtml(html, png, W, H); await jpg(png, dst, Math.min(width ?? 1000, W)); } finally { fs.rmSync(html, { force: true }); fs.rmSync(png, { force: true }); }
       return dst;
     }
     const v = this.find(ref).versions.at(-1)!;
     if (!v.asset || !v.pw) throw new Error(`no image for ${ref}`);
-    const src = path.join(this.p.assets, v.asset), dst = src.replace(/\.[^.]+$/, '') + '.look.jpg';
-    if (!fs.existsSync(dst)) await jpg(src, dst, Math.min(800, v.cw ?? Math.round(v.pw / 2)));
+    const cssW = v.cw ?? Math.round(v.pw / 2), w = Math.min(width ?? 800, cssW);
+    const src = path.join(this.p.assets, v.asset), dst = src.replace(/\.[^.]+$/, '') + (w === Math.min(800, cssW) ? '' : `-${w}`) + '.look.jpg';
+    if (!fs.existsSync(dst)) await jpg(src, dst, w);
     return dst;
   }
 
@@ -295,7 +329,8 @@ export class Store {
       else if (own && !own.w && !solid(this.board).some(i => i.section === own.id && i.id !== it.id)) { own.x += dx; own.y += dy; own.rev = rev; }
     }
     this.save();
-    return line(this, it);
+    const ov = by === 'agent' ? overlapping(this.board, it).map(([p, q]) => p === it.key ? q : p) : [];
+    return line(this, it) + (ov.length ? `\n  ! overlaps ${ov.join(', ')}` : '');
   }
 
   // Removes one version (default: the latest). Numbers are never reused; a version with comments stays.
@@ -417,10 +452,18 @@ export class Store {
   // Creates the section if needed and moves the given items into its row.
   section(title: string, keys: string[]): string {
     this.bump();
+    // A new section made from items that are already on the board forms around them where they are (it used
+    // to move them to the bottom of the board); an existing section takes them in as its next items.
+    const isNew = !this.sectionByTitle(title, false), items = keys.map(k => this.find(k));
     const s = this.sectionByTitle(title)!;
+    if (isNew && items.length) {
+      s.x = Math.min(...items.map(i => i.x)); s.y = Math.min(...items.map(i => i.y));
+      for (const it of items) { it.section = s.id; it.rev = this.board.revision; }
+      this.save();
+      return `section "${s.title}": ${items.map(i => i.key).join(', ')} kept in place`;
+    }
     const out: string[] = [];
-    for (const k of keys) {
-      const it = this.find(k);
+    for (const it of items) {
       it.section = s.id; it.rev = this.board.revision;
       const p = place(this.board, it, {});
       out.push(`${it.key}@${it.x},${it.y}` + p.map(x => ` (${x})`).join(''));
@@ -498,6 +541,14 @@ export class Store {
 
   arrow(fromRef: string, toRef: string, by: By, toPoint?: [number, number], label?: string, key?: string): string {
     const from = this.find(fromRef), to = this.find(toRef);
+    // The agent's arrow between the same two items again: update it (point, label) instead of adding a second.
+    const same = by === 'agent' && !key ? this.board.items.find(i => i.kind === 'arrow' && i.state === 'active' && i.createdBy === 'agent' && i.from === from.id && i.to === to.id) : undefined;
+    if (same) {
+      if (toPoint) same.toPoint = toPoint;
+      if (label !== undefined) { if (label) same.label = label; else delete same.label; }
+      same.rev = this.bump(); this.save();
+      return `${same.key} ${from.key} -> ${to.key} updated${same.toPoint ? ` @${same.toPoint.map(v => v.toFixed(2))}` : ''}${same.label ? ` "${same.label}"` : ''}`;
+    }
     const rev = this.bump(), n = this.nid();
     const a: Item = { id: `i${n}`, key: key ?? `a-${n}`, kind: 'arrow', x: 0, y: 0, w: 0, h: 0, z: n, state: 'active', versions: [{ v: 1, at: now() }],
       createdBy: by, round: this.board.round, createdAt: now(), rev, seenByHuman: by === 'human', from: from.id, to: to.id };

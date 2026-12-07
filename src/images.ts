@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { CHROME } from './project.ts';
 import { IS_MAC, DATA_DIR, isTemp } from './platform.ts';
 
@@ -187,7 +187,24 @@ async function probe(S: (m: string, p?: object) => Promise<any>, call: string): 
   return r.result.value;
 }
 
-export async function renderHtml(src: string, outPng: string, w: number, h?: number): Promise<{ w: number; h: number; warn: string[] }> {
+// Files plus what their CSS pulls in (@import, url(): fonts, images), followed through nested CSS.
+function cssDeps(files: string[]): string[] {
+  const seen = new Set<string>(), todo = [...files];
+  while (todo.length && seen.size < 200) {
+    const f = todo.pop()!;
+    if (seen.has(f) || !fs.existsSync(f)) continue;
+    seen.add(f);
+    if (!f.toLowerCase().endsWith('.css')) continue;
+    const css = fs.readFileSync(f, 'utf8');
+    for (const m of css.matchAll(/@import\s+(?:url\()?\s*["']?([^"')\s;]+)|url\(\s*["']?([^"')]+)/g)) {
+      const ref = (m[1] ?? m[2]).split(/[?#]/)[0];
+      if (!/^(data:|https?:|\/\/|#)/i.test(ref)) todo.push(path.resolve(path.dirname(f), ref));
+    }
+  }
+  return [...seen];
+}
+
+export async function renderHtml(src: string, outPng: string, w: number, h?: number): Promise<{ w: number; h: number; warn: string[]; deps: string[] }> {
   let url = /^(https?|file):\/\//i.test(src) ? src : pathToFileURL(src).href, tmp: string | undefined;
   if (src.toLowerCase().endsWith('.svg')) {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'drawpad-r-'));
@@ -199,7 +216,12 @@ export async function renderHtml(src: string, outPng: string, w: number, h?: num
     return await withPage(url, w, h ?? 800, async S => {
       // SVGs (icons, logos) keep their transparency; HTML pages get the browser's usual white.
       if (tmp) await S('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
-      const got: { m: { h: number; sw: number; fails: string[] }; c: string[] } = await probe(S, '{m:measure(d),c:checks(d)}');
+      const got: { m: { h: number; sw: number; fails: string[] }; c: string[]; r: string[] } =
+        await probe(S, "{m:measure(d),c:checks(d),r:[...d.querySelectorAll('link[href],img[src],script[src],source[src],use[href]')].map(e=>e.href?.baseVal??e.href??e.src)}");
+      // Local files the page uses (its links, images, scripts, and what their CSS imports): a later change to
+      // one makes this render stale.
+      const local = got.r.filter(u => typeof u === 'string' && u.startsWith('file:')).map(u => { try { return fileURLToPath(u.split(/[?#]/)[0]); } catch { return ''; } });
+      const deps = cssDeps([...(/^(https?|file):/i.test(src) ? [] : [src]), ...local].filter(f => f && (!tmp || !f.startsWith(tmp))));
       const warn: string[] = [];
       if (h && got.m.h > h + 1) warn.push(`content is ${got.m.h}px tall, cut at --height ${h}`);
       if (got.m.sw > w + 1) warn.push(`content is ${got.m.sw}px wide, cut at ${w}`);
@@ -211,7 +233,7 @@ export async function renderHtml(src: string, outPng: string, w: number, h?: num
       fs.writeFileSync(outPng, Buffer.from(shot.data, 'base64'));
       const size = imageSize(outPng);
       if (size && (size[0] !== w * 2 || size[1] !== hh * 2)) warn.push(`snapshot is ${size[0] / 2}x${size[1] / 2}, asked ${w}x${hh}`);
-      return { w, h: hh, warn };
+      return { w, h: hh, warn, deps };
     });
   } finally { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); }
 }

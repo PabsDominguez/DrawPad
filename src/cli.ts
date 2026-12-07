@@ -33,11 +33,12 @@ const HELP = `drawpad: shared visual board for a human and an agent
   drop <key> [--version N]                remove one version (default latest)
   feedback [--since REV] [--crops] [--json] [--section S]   sent human feedback, marks it delivered;
       --section: only feedback about that section (boards shared by several agents)
-  look <key> | --section S                small jpg of a design's render at 1x, or of a whole section as laid
-                                          out (does the set work together?): open it to judge before showing
+  look <key> | --section S [--width W]    small jpg: a design (at most 800px wide) or a whole section as laid out
+                                          with arrows and drawings (at most 1000px); --width for more detail
   crop <comment>                          path of a comment's crop png
   reply <comment> "text" [--done]   done <comment|drawing> [--artifact K]   (--done: reply and mark done)
   arrow <from> <to> [--point x,y] [--label L]   pin a note to a spot: add text, then arrow it to an image --point 0..1
+                             (the same two again updates that arrow)
   section "Title" [keys...]  move <key> --at x,y  archive|restore <key>
   hook                       Claude Code hook (UserPromptSubmit, PostToolUse, Stop): hands sent feedback to
                              the agent when the human messages it, or at Stop if sent while it worked
@@ -331,7 +332,7 @@ async function main() {
     case 'feedback': return out(await api('/api/feedback', { since: num('since'), crops: !!fl.crops, json: !!fl.json, section: str('section') }));
     case 'look': { // small JPG to judge work before showing it (the server renders with its warm Chrome)
       const q = str('section') ? 'section=' + encodeURIComponent(str('section')!) : 'key=' + encodeURIComponent(pos[0] ?? '');
-      return out(path.relative(process.cwd(), await api('/api/look?' + q)));
+      return out(path.relative(process.cwd(), await api('/api/look?' + q + (num('width') ? '&width=' + num('width') : ''))));
     }
     case 'crop': {
       const b = JSON.parse(await api('/api/board'));

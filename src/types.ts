@@ -18,6 +18,8 @@ export interface Version {
   cw?: number;      // CSS width it was rendered at
   ch?: number;      // CSS height asked for (--height); kept by later versions
   warn?: string[];  // render check results (a re-add only reports the ones that changed)
+  checked?: string; // designs: last re-add that found it unchanged (stale is measured from here)
+  deps?: string[];  // designs: project files it loaded (relative to the root); newer ones = stale render
 }
 
 export interface Source { commit?: string; launch?: string; files?: string[]; note?: string }

@@ -23,6 +23,17 @@ export function contentBottom(b: Board, ignore?: string): number | null {
   return bottoms.length ? Math.max(...bottoms) : null;
 }
 
+// Items lying on top of each other (comments float, so they don't count). Pairs of keys, or those touching \`only\`.
+export function overlapping(b: Board, only?: Item): [string, string][] {
+  const all = solid(b).filter(i => !i.comment), out: [string, string][] = [];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const p = all[i], q = all[j];
+    if (only && p !== only && q !== only) continue;
+    const w = Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x), h = Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y);
+    if (w > 4 && h > 4) out.push([p.key, q.key]);
+  }
+  return out;
+}
 const hit = (a: Rect, b: Rect, m = 0) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 
 // Places `it` (sets x, y). Returns human-readable problems; empty when the placement was clean.
