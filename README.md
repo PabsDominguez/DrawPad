@@ -5,7 +5,7 @@ terminal commands).
 
 You ask your agent for something visual. It designs it (in HTML or SVG: screens, websites, logos, design systems,
 anything) and puts it on the board. It can also put screenshots there (of your running app, a website, the iOS
-Simulator) so you can comment on what's really built, along with notes and links. You react the way you would in a design tool: pin comments on the exact spot,
+Simulator) so you can comment on what's really built, along with notes and links. Or you can add your own images or screenshots. You react the way you would in a design tool: pin comments on the exact spot,
 draw on top, add notes. When you're ready you press **Send to agent**, and the agent gets all of it as short,
 precise text.
 
