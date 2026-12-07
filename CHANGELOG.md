@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-07)
 
 From a QA round: three fresh agents used DrawPad from the skill alone on three projects, through a full
 feedback round.
