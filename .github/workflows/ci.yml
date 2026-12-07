@@ -2,7 +2,13 @@ name: CI
 on: [push, pull_request]
 jobs:
   test:
-    runs-on: macos-latest   # DrawPad is macOS-only (sips, WebKit app); Chrome is preinstalled on these runners
+    # macOS is the tested platform; Windows and Linux runs show whether the same code works there.
+    # GitHub's runners come with Chrome preinstalled.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

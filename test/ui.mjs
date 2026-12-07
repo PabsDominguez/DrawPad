@@ -10,7 +10,7 @@ import os from 'node:os';
 
 import { CHROME, codeStamp } from '../src/project.ts';
 const BIN = path.join(import.meta.dirname, '..', 'bin', 'drawpad.js');
-const dir = fs.mkdtempSync('/tmp/drawpad-ui-'), prof = path.join(dir, 'chrome');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drawpad-ui-')), prof = path.join(dir, 'chrome');
 fs.mkdirSync(path.join(dir, '.drawpad'));
 const dp = (...a) => execFileSync(process.execPath, [BIN, ...a], { cwd: dir, encoding: 'utf8' }).trim();
 
