@@ -39,7 +39,7 @@ interface Cdp { send(method: string, params?: object, session?: string): Promise
 let browser: Promise<Cdp> | null = null, idleT: NodeJS.Timeout | undefined;
 
 function launch(): Promise<Cdp> {
-  if (!fs.existsSync(CHROME)) throw new Error('rendering designs needs Google Chrome (or Chromium/Brave/Edge, or set DRAWPAD_CHROME)');
+  if (!fs.existsSync(CHROME)) throw new Error('rendering designs needs a Chromium browser installed (Chrome, Edge, Brave or Chromium; it runs hidden), or set DRAWPAD_CHROME');
   // One profile per project server (a profile can't be shared by two running Chromes); kept, so later starts are fast.
   // Throwaway projects (tests in temp folders) get a throwaway profile, deleted on exit, so they don't pile up.
   const temp = /^\/(private\/)?(tmp|var\/folders)\//.test(fs.realpathSync(process.cwd()));

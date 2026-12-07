@@ -38,16 +38,17 @@ const HELP = `drawpad: shared visual board for a human and an agent
                              the agent when the human messages it, or at Stop if sent while it worked
   wait [--timeout S] [--feedback] [--section S]   blocks until feedback waits and the human paused ~8s;
       --feedback prints it (= feedback). Not needed when the Stop hook is set (it hands feedback over)
-  setup | update             this machine: skill for every agent + native app | git pull DrawPad, then setup
+  setup [--no-app | --app]   this machine: skill for every agent + the DrawPad window (optional; without it
+                             boards open in the default browser). update: git pull DrawPad, then setup
   init                       once per project: add DrawPad's Claude Code hooks to .claude/settings.local.json
-  open                       board in its own window
+  open                       show the board (DrawPad window, or the default browser)
   app                        build ~/Applications/DrawPad.app (native board window, own Dock icon)
   serve [--port P]  url  stats  version
   tell-dev "..."             DrawPad got in your way or cost you time/tokens? Report it (one point, what you
                              tried, what happened, what would help). Saved locally; prints a GitHub issue link
                              for the human to review and post.`;
 
-const BOOL = new Set(['no-push', 'crops', 'json', 'help', 'quiet', 'feedback', 'boxes']);
+const BOOL = new Set(['no-push', 'no-app', 'app', 'crops', 'json', 'help', 'quiet', 'feedback', 'boxes']);
 const KNOWN = new Set([...BOOL, 'height', 'port', 'since', 'timeout', 'version', 'wait', 'width', 'at', 'point', 'artifact', 'below', 'bundle',
   'color', 'commit', 'files', 'in-row-with', 'key', 'label', 'launch', 'many', 'note', 'right-of', 'section', 'title']);
 const argv = process.argv.slice(2);
@@ -79,8 +80,8 @@ function out(text: string) {
 }
 function fail(msg: string): never { process.stderr.write(msg + '\n'); process.exit(1); }
 
-async function ping(port: number): Promise<{ stamp?: number } | null> {
-  try { const r = await fetch(`http://127.0.0.1:${port}/api/ping`, { signal: AbortSignal.timeout(400) }); return r.ok ? await r.json() : null; } catch { return null; }
+async function ping(port: number, ms = 400): Promise<{ stamp?: number } | null> {
+  try { const r = await fetch(`http://127.0.0.1:${port}/api/ping`, { signal: AbortSignal.timeout(ms) }); return r.ok ? await r.json() : null; } catch { return null; }
 }
 
 // Returns the base URL of this project's server, starting it on demand
@@ -89,7 +90,11 @@ async function server(): Promise<string> {
   const p = ensureDirs(root);
   if (fs.existsSync(p.server)) {
     const { port, pid } = JSON.parse(fs.readFileSync(p.server, 'utf8'));
-    const info = await ping(port);
+    // A busy server (a render, a big board) can miss the quick ping; while its process lives, wait for it
+    // (up to ~5s) instead of starting a second server that would write the same board.
+    const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    let info = await ping(port);
+    for (let i = 0; !info && i < 5 && alive(); i++) info = await ping(port, 1000);
     if (info && info.stamp === codeStamp()) return `http://127.0.0.1:${port}`;
     if (info) {
       // Wait until the old server is really gone: otherwise the new one misses the fixed port (the app window
@@ -142,23 +147,17 @@ function addArgs(kind: string, src?: string) {
   return a;
 }
 
-// Own window without tabs or address bar (Chrome app mode) in a DrawPad-only Chrome profile: it runs as
-// its own instance (own Dock icon, works whether or not the user's Chrome is open). Plain tab if no Chrome.
+// The DrawPad window when the app is built, otherwise a tab in the human's default browser (any browser).
 function openWindow(url: string) {
-  if (fs.existsSync(NATIVE)) return void execFileSync('open', ['-a', APP, url]);
-  if (!fs.existsSync(CHROME)) return void execFileSync('open', [url]);
-  const profile = path.join(os.homedir(), 'Library', 'Application Support', 'DrawPad', 'chrome');
-  fs.mkdirSync(profile, { recursive: true });
-  // Chrome brings the new window to the front; the page then closes any older window of the same board.
-  // Through LaunchServices (`open -n`) so macOS brings it to the front even when started from a launcher.
-  execFileSync('open', ['-n', '-a', CHROME.replace(/\/Contents\/.*/, ''), '--args', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', `--app=${url}`]);
+  execFileSync('open', fs.existsSync(NATIVE) ? ['-a', APP, url] : [url]);
 }
 
 
 // ~/Applications/DrawPad.app: one launcher for all projects (Spotlight and the Dock).
 // ~/Applications/DrawPad.app: a native window for boards (app/DrawPad.swift, WebKit), its own Dock icon.
-// Falls back to Chrome app windows when swiftc (Xcode command line tools) isn't there.
+// Optional: without it (no swiftc, or `setup --no-app`, remembered in NO_APP) boards open in the default browser.
 const APP = path.join(os.homedir(), 'Applications', 'DrawPad.app');
+const NO_APP = path.join(os.homedir(), 'Library', 'Application Support', 'DrawPad', 'no-app');
 const NATIVE = path.join(APP, 'Contents', 'MacOS', 'DrawPad');
 const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect x="100" y="100" width="824" height="824" rx="190" fill="#1d1f25"/>
 <rect x="250" y="250" width="300" height="400" rx="28" fill="#fcc419"/><rect x="590" y="250" width="184" height="250" rx="28" fill="#3a3c42"/>
@@ -232,9 +231,12 @@ async function setup(): Promise<string> {
   fs.mkdirSync(skills, { recursive: true });
   try { fs.rmSync(link, { force: true }); fs.symlinkSync(src, link); lines.push(`skill: ${link}`); }
   catch (e) { lines.push(`skill: could not link ${link} (${(e as Error).message}); it's a folder? remove it and run setup again`); }
-  if (!fs.existsSync(CHROME)) lines.push('missing: Google Chrome or another Chromium browser (renders designs) https://google.com/chrome; or set DRAWPAD_CHROME');
-  try { execFileSync('which', ['swiftc'], { stdio: 'ignore' }); lines.push('app: ' + (await makeApp()).split('\n')[0]); }
-  catch { lines.push('no native app: needs Xcode command line tools (xcode-select --install), then drawpad setup; Chrome windows meanwhile'); }
+  if (!fs.existsSync(CHROME)) lines.push('missing: a Chromium browser (Chrome, Edge, Brave or Chromium) to render designs; it runs hidden, you keep your own browser. Or set DRAWPAD_CHROME');
+  if (fl['no-app']) { fs.mkdirSync(path.dirname(NO_APP), { recursive: true }); fs.writeFileSync(NO_APP, ''); fs.rmSync(APP, { recursive: true, force: true }); }
+  if (fl.app) fs.rmSync(NO_APP, { force: true });
+  if (fs.existsSync(NO_APP)) lines.push('app: off, boards open in your browser (drawpad setup --app to add the DrawPad window)');
+  else try { execFileSync('which', ['swiftc'], { stdio: 'ignore' }); lines.push('app: ' + (await makeApp()).split('\n')[0] + ' (drawpad setup --no-app to use your browser instead)'); }
+  catch { lines.push('app: skipped, boards open in your browser (for the DrawPad window: xcode-select --install, then drawpad setup)'); }
   lines.push('', 'per project: cd <project> && drawpad init   (hooks, so the agent hears your feedback)', 'then: drawpad open');
   return lines.join('\n');
 }
@@ -253,7 +255,7 @@ async function main() {
     }
     case 'url': return out(await server() + '/');
     case 'open': { const u = await server() + '/'; openWindow(u); return out(u); }
-    case 'app': return out(await makeApp());
+    case 'app': fs.rmSync(NO_APP, { force: true }); return out(await makeApp());
     case 'recent': { // the DrawPad app at launch: URL of the most recent board (starts its server)
       const r = projects()[0]; if (!r) fail('no boards yet');
       return out(execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(import.meta.url), 'url'], { cwd: r, encoding: 'utf8' }).trim());

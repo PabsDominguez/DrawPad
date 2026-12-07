@@ -1,14 +1,13 @@
 # DrawPad in detail
 
 The [README](../README.md) covers installing and using DrawPad. This page is for when you want to know more:
-what the agent does with the board, how designs are drawn and checked, how DrawPad connects to Claude Code,
+what the agent does with the board, how designs are drawn and checked, how DrawPad connects to agents,
 where its files live, and how it's built.
 
 - [What install.sh does](#what-installsh-does)
 - [The commands the agent uses](#the-commands-the-agent-uses)
 - [Designs (HTML and SVG)](#designs-html-and-svg)
-- [Claude Code integration](#claude-code-integration)
-- [Using other agents](#using-other-agents)
+- [Connecting agents](#connecting-agents)
 - [More about the board](#more-about-the-board)
 - [Where things live](#where-things-live)
 - [Updating, moving and uninstalling](#updating-moving-and-uninstalling)
@@ -19,9 +18,14 @@ where its files live, and how it's built.
 ## What install.sh does
 
 It checks the requirements, puts the `drawpad` command on your PATH (`npm link`, so it runs from the cloned
-folder) and runs `drawpad setup`, which builds **DrawPad.app** in `~/Applications` and links the **DrawPad skill**
-into `~/.claude/skills/drawpad`. The skill is how every Claude Code agent knows what DrawPad is; only its
-one-line description is loaded until DrawPad comes up. `drawpad init` adds the hooks described below to the
+folder) and runs `drawpad setup` (arguments are passed on, so `install.sh --no-app` works), which:
+
+- links the **DrawPad skill** into `~/.claude/skills/drawpad`, so Claude Code knows what DrawPad is in every
+  project (only its one-line description is loaded until DrawPad comes up), and
+- builds **DrawPad.app** in `~/Applications`: a small WebKit window for boards with its own Dock icon, compiled on
+  your Mac from `app/DrawPad.swift` (needs the Xcode command line tools). It's optional: `drawpad setup --no-app`
+  removes it and remembers the choice, `--app` brings it back. Without it, `drawpad open` opens boards in your
+  default browser. `drawpad init` adds the hooks described below to the
 project's `.claude/settings.local.json`.
 
 ## The commands the agent uses
@@ -76,7 +80,7 @@ drawpad add html design/landing.html --key landing --width 1280
 # edit the file, run the same command again: version 2 (width and --height are remembered)
 ```
 
-- Rendered by headless Chrome at 2x, full page height (or `--height`). Zoomed out you see the image; zoomed in
+- Rendered at 2x by a hidden (headless) Chromium browser, full page height (or `--height`). Zoomed out you see the image; zoomed in
   the live page.
 - Relative links (CSS, fonts, images) load from the project, so designs can share one stylesheet or real
   design tokens instead of repeating them.
@@ -86,14 +90,21 @@ drawpad add html design/landing.html --key landing --width 1280
 - `drawpad outline <key>` lists the visible text with positions and sizes, so the agent can verify content and
   alignment without reading an image.
 
-## Claude Code integration
+## Connecting agents
 
-DrawPad works with any agent that can run shell commands. With Claude Code it goes further:
+The board and the CLI don't depend on any one agent: anything that can run shell commands (Claude Code, Codex,
+Cursor, Gemini CLI, Aider…) can add designs, read feedback and answer comments. An agent needs two things.
 
-**The skill** (`skill/SKILL.md`, linked by `drawpad setup`) teaches every agent what DrawPad is. Only its
-one-line description sits in context; the instructions load when DrawPad is relevant.
+**To know what DrawPad is.** The instructions are [`skill/SKILL.md`](../skill/SKILL.md). Claude Code loads it as a
+skill (linked by `drawpad setup`). For other agents, paste its body into their instructions file (for example
+`AGENTS.md`, or Cursor rules).
 
-**The hooks** (`drawpad init` adds them to the project's `.claude/settings.local.json`):
+**To hear about your feedback.** Any agent can run `drawpad feedback` when you tell it to ("check DrawPad"
+after you press Send). Agents that can run a long command can also wait with `drawpad wait --feedback`, which
+returns as soon as you send.
+
+With Claude Code this is automatic through hooks, which `drawpad init` adds to the project's
+`.claude/settings.local.json`:
 
 ```json
 { "hooks": {
@@ -110,19 +121,8 @@ one-line description sits in context; the instructions load when DrawPad is rele
   on. It never holds the session open waiting for you. (Older setups used `--wait 1800`, which kept the turn
   open up to 30 minutes and made the session look busy; `drawpad init` updates them.)
 
-Without hooks, the agent runs `drawpad feedback` when you tell it to.
-
-## Using other agents
-
-The board and the CLI don't depend on Claude: any agent that can run shell commands (Codex, Cursor, Aider,
-Gemini CLI…) can add designs, read feedback and answer comments. What differs:
-
-- **Teaching it DrawPad:** paste the body of [`skill/SKILL.md`](../skill/SKILL.md) into the agent's instructions
-  file (for example `AGENTS.md`, or Cursor rules).
-- **Hearing about feedback:** without Claude Code's hooks, tell the agent "check DrawPad" after you press
-  Send, and it runs `drawpad feedback`. (`drawpad wait --feedback` blocks until you send, for agents that can
-  run a long command.)
-- The "Agent working" pill comes from the hooks, so it stays off.
+The **Agent working** pill on the board comes from these hooks, so with other agents it stays off. Any agent
+with a similar hook system can call `drawpad hook` the same way.
 
 ## More about the board
 
@@ -139,7 +139,7 @@ Gemini CLI…) can add designs, read feedback and answer comments. What differs:
   sidebar's edge to resize it. When the agent adds work, a soft glow shows where it landed and **Latest from
   agent** (left) jumps to it.
 - **Deleting** archives: the agent can restore it.
-- **DrawPad.app** opens your most recent board when launched from the Dock or Spotlight.
+- **DrawPad.app** (if installed) opens your most recent board when launched from the Dock or Spotlight.
 
 ## Where things live
 
@@ -147,9 +147,9 @@ Gemini CLI…) can add designs, read feedback and answer comments. What differs:
 | --- | --- |
 | A project's board | `<project>/.drawpad/` (`board.json`, `assets/`, history). Add it to `.gitignore`, or commit it to share the board |
 | Board server info and log | `<project>/.drawpad/server.json`, `server.log` |
-| The native app | `~/Applications/DrawPad.app` |
+| The board window app (optional) | `~/Applications/DrawPad.app` |
 | List of your boards (for the switcher) | `~/Library/Application Support/DrawPad/projects.json` |
-| Render profiles (headless Chrome) | `~/Library/Application Support/DrawPad/render/` |
+| Render profiles (the hidden browser) | `~/Library/Application Support/DrawPad/render/` |
 | The skill | `~/.claude/skills/drawpad` → `<DrawPad>/skill` |
 
 Each project gets a fixed local port (47100–47999, from its path), reachable only from this machine.
@@ -167,7 +167,8 @@ Each project gets a fixed local port (47100–47999, from its path), reachable o
 
 - **`drawpad: command not found`** after install: check `npm prefix -g`'s `bin` is on your PATH, or rerun
   `install.sh`.
-- **"rendering designs needs Google Chrome"**: install Chrome in `/Applications`.
+- **"rendering designs needs a Chromium browser"**: install Chrome, Edge, Brave or Chromium in `/Applications`
+  (it only runs hidden), or point `DRAWPAD_CHROME` at another Chromium-based browser's executable.
 - **The window says it can't connect**: run any `drawpad` command in the project (it starts the server), then
   reload with ⌘R.
 - **The agent never hears about feedback**: run `drawpad init` in the project and start a new agent session.
@@ -185,7 +186,8 @@ Each project gets a fixed local port (47100–47999, from its path), reachable o
 - **Designs** are rendered by one headless Chrome per server through the DevTools protocol (`src/images.ts`);
   `src/probe.js` runs inside the page for checks, outlines and "what's under this pin".
 - **What the agent reads** is produced in `src/report.ts`, written to be as short as possible.
-- **The window** is a tiny Swift/WebKit app (`app/DrawPad.swift`) built on your machine by `drawpad setup`.
+- **The window** is an optional tiny Swift/WebKit app (`app/DrawPad.swift`) built on your machine by
+  `drawpad setup`; without it the board is a normal page in your browser.
 
 More background and design decisions: [`SPEC.md`](../SPEC.md).
 

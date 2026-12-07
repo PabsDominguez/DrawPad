@@ -2,13 +2,13 @@
 // Usage: npm run test:ui  (SHOT=/tmp/x.png saves a screenshot of the board after load)
 //         (needs Google Chrome; opens nothing on screen; uses a throwaway project in /tmp)
 // Add a check here whenever a UI behaviour is fixed or added.
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import os from 'node:os';
 
-import { CHROME } from '../src/project.ts';
+import { CHROME, codeStamp } from '../src/project.ts';
 const BIN = path.join(import.meta.dirname, '..', 'bin', 'drawpad.js');
 const dir = fs.mkdtempSync('/tmp/drawpad-ui-'), prof = path.join(dir, 'chrome');
 fs.mkdirSync(path.join(dir, '.drawpad'));
@@ -263,6 +263,18 @@ try {
     check('new board is announced', o.startsWith('new board in'), o);
     try { process.kill(JSON.parse(fs.readFileSync(path.join(stray, '.drawpad', 'server.json'), 'utf8')).pid); } catch { /* gone */ }
     fs.rmSync(stray, { recursive: true, force: true }); }
+  { // A busy server that answers its ping slowly is waited for, not doubled by a second server.
+    const busy = fs.mkdtempSync(path.join(os.tmpdir(), 'drawpad-busy-'));
+    fs.mkdirSync(path.join(busy, '.drawpad'));
+    const { createServer } = await import('node:http');
+    const slow = createServer((q, s) => setTimeout(() => s.end(JSON.stringify({ ok: true, stamp: codeStamp() })), 700));
+    await new Promise(r => slow.listen(0, '127.0.0.1', r));
+    const port = slow.address().port;
+    fs.writeFileSync(path.join(busy, '.drawpad', 'server.json'), JSON.stringify({ port, pid: process.pid }));
+    const u = await new Promise(r => execFile(process.execPath, [BIN, 'url'], { cwd: busy, encoding: 'utf8' }, (e, o) => r((o || String(e)).trim().split('\n').pop())));
+    check('busy server is waited for, not doubled', u === `http://127.0.0.1:${port}/`, u);
+    try { const pid = JSON.parse(fs.readFileSync(path.join(busy, '.drawpad', 'server.json'), 'utf8')).pid; if (pid !== process.pid) process.kill(pid); } catch { /* no second server */ }
+    slow.close(); fs.rmSync(busy, { recursive: true, force: true }); }
   { const r1 = dp('init'), r2 = dp('init'), h = JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'settings.local.json'), 'utf8')).hooks;
     check('init adds hooks once', r1.startsWith('hooks added') && r2.startsWith('hooks already') && h.Stop.length === 1 && h.Stop[0].hooks[0].command === 'drawpad hook' && !h.Stop[0].hooks[0].timeout, r1);
     // Old setups held the stop (--wait 1800); init switches them to the plain hook.

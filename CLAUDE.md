@@ -17,8 +17,8 @@ the CLI, hooks, files and troubleshooting: `docs/details.md`.
 - TypeScript run directly by Node >= 22.18 (type stripping): no build step. Only `erasableSyntaxOnly` TS
   (no enums, no parameter properties). Zero runtime deps; dev deps are `typescript` + `@types/node` for checks.
 - The server strips types from `ui/*.ts` on the fly for the browser. Plain DOM, no framework.
-- macOS: `sips` for image sizes/thumbnails; native WebKit app for the window (Chrome app mode fallback);
-  one hidden headless Chrome per server for design renders (DevTools protocol, `src/images.ts`).
+- macOS: `sips` for image sizes/thumbnails; optional native WebKit app for the window (else the default browser; `setup --no-app`);
+  one hidden headless Chromium (Chrome/Edge/Brave/Chromium) per server for design renders (DevTools protocol, `src/images.ts`).
 
 ## Architecture
 - One **server per project** (`src/server.ts`), auto-started by any CLI command, the **single writer** of

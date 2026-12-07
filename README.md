@@ -1,6 +1,7 @@
 # DrawPad
 
-**A shared visual board for you and your coding agent.**
+**A shared visual board for you and your coding agent** (Claude Code, Codex, Cursor, or any agent that can run
+terminal commands).
 
 You ask your agent for something visual. It designs it (in HTML or SVG: screens, websites, logos, design systems,
 anything) and puts it on the board. You react the way you would in a design tool: pin comments on the exact spot,
@@ -25,17 +26,18 @@ expensive. DrawPad keeps the conversation visual for you and textual for the age
 - **Local and private.** Everything runs on your Mac and the board is a folder in your project. No account, no
   cloud.
 
-> Status: early, used daily on real projects. macOS only for now. Made for Claude Code; other agents that can
-> run terminal commands work too ([see below](#other-agents)).
+> Status: early, used daily on real projects. macOS only for now.
 
 ## What you need
 
-- **macOS**
+- **macOS.**
 - **Node.js 22.18 or newer.** Check with `node -v` in Terminal; get it from [nodejs.org](https://nodejs.org)
   or with `brew install node`.
-- **Google Chrome.** DrawPad uses it in the background to draw the designs; no window opens.
-- **Xcode command line tools**, for git and DrawPad's own window: `xcode-select --install`.
-  Without them, boards open in a Chrome window instead.
+- **git**, to download and update DrawPad. Most Macs that have had developer tools installed already have it;
+  otherwise `xcode-select --install`.
+- **A Chromium-based browser installed:** Chrome, Edge, Brave or Chromium. DrawPad uses it hidden in the
+  background to turn designs into images; it never opens a window and doesn't need to be your browser. You can
+  keep using Safari, Firefox or anything else. (Without one, everything works except designs.)
 
 ## Install
 
@@ -46,18 +48,22 @@ git clone https://github.com/PabsDominguez/DrawPad.git ~/DrawPad
 ~/DrawPad/install.sh
 ```
 
-This checks the list above, adds the `drawpad` command, puts **DrawPad.app** in your Applications folder, and
-teaches Claude Code what DrawPad is, in every project.
+This checks the list above, adds the `drawpad` command and installs DrawPad's instructions for agents.
+
+**Board in its own window, or in your browser.** By default the installer also adds **DrawPad.app**, a small
+window just for boards with its own Dock icon (it's built on your Mac, which needs the Xcode command line tools:
+`xcode-select --install`). If you'd rather have boards open as a tab in your usual browser, install with
+`~/DrawPad/install.sh --no-app`. You can switch later with `drawpad setup --no-app` or `drawpad setup --app`.
 
 Then, once in each project where you want a board:
 
 ```sh
 cd ~/code/my-app
-drawpad init      # lets Claude Code hear about your feedback in this project
+drawpad init      # lets your agent hear about your feedback in this project
 drawpad open      # opens the board
 ```
 
-Start a new Claude Code session in that project so it picks up the change.
+Then connect your agent ([below](#connecting-your-agent)).
 
 ## Your first round
 
@@ -65,8 +71,9 @@ Start a new Claude Code session in that project so it picks up the change.
    on DrawPad."* The designs appear on the board, each with a note on the thinking behind it.
 2. **React.** Pin comments, draw, write notes, group things in frames. Nothing reaches the agent yet: it waits
    in the Comments panel under *Not sent yet*.
-3. **Press Send to agent** (⌘↩), then **message the agent** in its chat ("go" is enough). Your feedback goes in
-   with your message. If the agent is still busy when you send, it picks the feedback up when it finishes.
+3. **Press Send to agent** (⌘↩), then **message the agent** in its chat ("go" is enough, or "check DrawPad"
+   for agents without automatic feedback, see [Connecting your agent](#connecting-your-agent)). If the agent
+   is still busy when you send, it picks the feedback up when it finishes.
 4. **The agent answers.** It updates the designs (new versions replace the old ones in place) and marks each
    comment done or replies. You check, then **Resolve**, or reply to keep talking.
 
@@ -129,11 +136,15 @@ you. The taste comes from your project and from you.
 To steer it, write a `DESIGN.md` at the root of your project: principles, references you like, things you don't.
 The agent reads it before designing. When you repeat a preference in comments, it offers to add it there.
 
-## Other agents
+## Connecting your agent
 
-The board doesn't depend on Claude. Any agent that can run terminal commands (Codex, Cursor, Gemini CLI…) can
-use it. Two differences: paste the contents of [`skill/SKILL.md`](skill/SKILL.md) into that agent's
-instructions file (such as `AGENTS.md`), and after you press Send, tell it "check DrawPad".
+DrawPad works with any agent that can run terminal commands. The agent needs to know what DrawPad is (its
+instructions are in [`skill/SKILL.md`](skill/SKILL.md)), and ideally to hear about your feedback on its own.
+
+| Agent | Knows DrawPad | Hears your feedback |
+| --- | --- | --- |
+| Claude Code | Automatic (installed as a skill) | Automatic with `drawpad init`; start a new session after it |
+| Others (Codex, Cursor, Gemini CLI…) | Paste `skill/SKILL.md` into its instructions file (for example `AGENTS.md`, or Cursor rules) | After you press Send, tell it "check DrawPad" |
 
 ## Updating
 
@@ -146,4 +157,4 @@ Open boards pick up the new version on their own.
 ## Learn more
 
 [DrawPad in detail](docs/details.md): the commands the agent uses, how designs are drawn and checked, how the
-Claude Code connection works, where files are kept, uninstalling, troubleshooting, and how it's built.
+agent connection works, where files are kept, uninstalling, troubleshooting, and how it's built.

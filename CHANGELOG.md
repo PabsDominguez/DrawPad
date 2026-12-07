@@ -3,7 +3,15 @@
 ## Unreleased
 
 - README rewritten shorter and plainer for designers; the CLI, hooks, files, troubleshooting and internals
-  moved to [docs/details.md](docs/details.md).
+  moved to [docs/details.md](docs/details.md). Docs speak of agents in general, with a table for connecting
+  Claude Code and others.
+- The DrawPad window app is optional: `install.sh --no-app` / `drawpad setup --no-app` (remembered;
+  `--app` brings it back). Without it boards open in your default browser, any browser; the Chrome app-window
+  fallback is gone.
+- Fix: when a board's server was busy (a render, a loaded Mac) a CLI command could start a second server for
+  the same board, two writers on one `board.json`. The CLI now waits up to ~5s for a live server.
+- Designs need any Chromium browser installed (Chrome, Edge, Brave or Chromium), only as a hidden renderer;
+  messages say so.
 
 ## 0.2.0 (2026-12-06)
 
