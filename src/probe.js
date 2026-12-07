@@ -57,7 +57,8 @@ function textBox(d, el) {
 function overlaps(d, texts, controls) {
   const out = [], hitBox = (a, b) => {
     const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
-    return w >= 4 && h > 0.25 * Math.min(a.y1 - a.y0, b.y1 - b.y0);
+    // 40%: fonts with tall ascent/descent (Segoe UI) overlap ~25-30% at line-height 1, which isn't a problem.
+    return w >= 4 && h > 0.4 * Math.min(a.y1 - a.y0, b.y1 - b.y0);
   };
   const nested = (a, b) => a.contains(b) || b.contains(a);
   const name = x => `${sel(x.el)}${x.t ? ` "${x.t.slice(0, 20)}"` : ''}`;

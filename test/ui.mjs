@@ -108,9 +108,9 @@ try {
   check('selection box selects both', (await ev(`document.querySelector('#selbar').textContent`)).startsWith('2 selected'));
   const x0 = (await byKey('s1')).x;
   await drag([a.cx, a.cy], [a.cx + 60, a.cy]);
-  check('group move', (await byKey('s1')).x !== x0);
-  await key('z', 'KeyZ', 4); await sleep(500);
-  check('undo group move', (await byKey('s1')).x === x0, (await byKey('s1')).x);
+  await check('group move', async () => (await byKey('s1')).x !== x0);
+  await key('z', 'KeyZ', 4);
+  await check('undo group move', async () => (await byKey('s1')).x === x0);
   await key('Escape', 'Escape');
 
   // Comment: collapses to its pin; pin click opens; × closes; peek on hover.
@@ -320,7 +320,7 @@ try {
 finally {
   chrome.kill();
   try { process.kill(JSON.parse(fs.readFileSync(path.join(dir, '.drawpad', 'server.json'), 'utf8')).pid); } catch { /* gone */ }
-  await sleep(300); fs.rmSync(dir, { recursive: true, force: true });
+  await sleep(300); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* Chrome still writing its profile; the OS cleans tmp */ }
 }
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
