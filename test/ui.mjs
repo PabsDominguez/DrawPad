@@ -370,7 +370,40 @@ try {
     check('pin in a gap names the nearest control, with px', /el: near .*"Cancel"/.test(kf) && /\(\d+,\d+px\)/.test(kf), kf);
     dp('add', 'text', 'loose one', '--key', 'loose1', '--at', '18000,0');
     const sc = dp('section', 'Kept', 'loose1');
-    check('a new section forms around items in place', /kept in place/.test(sc) && (await byKey('loose1')).x === 18000, sc); }
+    check('a new section forms around items in place', /kept in place/.test(sc) && (await byKey('loose1')).x === 18000, sc);
+    // Third QA pass: localhost capture, Simulator, an agent with AGENTS.md only.
+    fs.writeFileSync(path.join(dir, 'dim.html'), '<!doctype html><body style="margin:0;background:#1d1f21;font:16px system-ui"><p style="color:#cc6666;padding:10px">due today</p>');
+    const dc = dp('capture', 'url', 'dim.html', '--key', 'dimcap', '--width', '300', '--at', '19000,0');
+    check('capture url reports checks, contrast never rounded up to a pass', /low contrast \(1\): .*4\.4:1/.test(dc), dc);
+    fs.writeFileSync(path.join(dir, 'grow.html'), '<!doctype html><body style="margin:0"><div style="height:100px;background:#36c"></div>');
+    dp('add', 'html', 'grow.html', '--key', 'grow', '--width', '300', '--at', '19500,0', '--note', 'Why: blue');
+    dp('add', 'text', 'under it', '--key', 'under', '--below', 'grow');
+    const u0 = await byKey('under');
+    fs.writeFileSync(path.join(dir, 'grow.html'), '<!doctype html><body style="margin:0"><div style="height:220px;background:#36c"></div>');
+    const gr = dp('add', 'html', 'grow.html', '--key', 'grow');
+    const g = await byKey('grow'), gn = await byKey('grow-note'), u1 = await byKey('under');
+    check('a design that grows keeps its note under it and moves what is below', gn.y === g.y + g.h + 40 && u1.y === u0.y + 120 && !/overlaps/.test(gr), [gr, gn.y, g.y + g.h, u0.y, u1.y]);
+    const bl = dp('board');
+    check('board lists a note card on its design', /grow html v2 \+note/.test(bl) && !/^grow-note/m.test(bl) && /\* not seen by the human yet/.test(bl), bl);
+    await post({ op: 'comment', target: 'grow', text: 'one', point: [0.5, 0.5], by: 'human' });
+    await post({ op: 'comment', target: 'grow', text: 'two', point: [0.5, 0.5], by: 'human' });
+    const cs = (await board()).items.filter(i => i.comment && ['one', 'two'].includes(i.versions[0].text));
+    check('two comments at one spot do not land on each other', cs.length === 2 && (cs[0].y >= cs[1].y + cs[1].h || cs[1].y >= cs[0].y + cs[0].h || cs[0].x !== cs[1].x), cs.map(c => [c.x, c.y, c.h]));
+    const rd = dp('reply', cs[0].key, 'ok', '--done');
+    check('reply --done is one line', /replied.*done$/.test(rd) && !rd.includes('\n'), rd);
+    fs.writeFileSync(path.join(dir, 'row.html'), '<!doctype html><body style="margin:0;font:13px system-ui;width:390px"><h2 style="font-size:13px;margin:16px">USE SOON</h2><div style="display:flex;justify-content:space-between;margin:0 16px"><span>Eggs</span><span style="background:#fdd;padding:4px 8px">Tomorrow</span></div>');
+    dp('add', 'html', 'row.html', '--key', 'row', '--width', '390', '--at', '20000,0');
+    const rh = (await byKey('row')).h;
+    await post({ op: 'comment', target: 'row', text: 'keep these chips', point: [345 / 390, 26 / rh], by: 'human' });
+    await sleep(2500); await post({ op: 'release' });
+    const rf = await (await fetch(URL_ + 'api/feedback', { method: 'POST', body: '{}' })).text();
+    let an = ''; try { dp('add', 'text', 'x', '--key', 'orphan', '--right-of', 'nope'); } catch (e) { an = String(e.stderr); }
+    check('a wrong --right-of adds nothing', /no item "nope"/.test(an) && !(await byKey('orphan')), an);
+    fs.writeFileSync(path.join(dir, 'minh.html'), '<!doctype html><body style="margin:0;min-height:500px"><p style="margin:0">short</p>');
+    dp('add', 'html', 'minh.html', '--key', 'minh', '--width', '300', '--at', '21000,0');
+    dp('add', 'text', 'why tall', '--key', 'minh-note');
+    check('body min-height sets the design height; a separate note is as wide as its design', (await byKey('minh')).h === 500 && (await byKey('minh-note')).w === 300, [(await byKey('minh')).h, (await byKey('minh-note')).w]);
+    check('pin beside a short heading names the nearest text, not the heading', /el: near .*"Tomorrow"/.test(rf), rf); }
   check('existing board not announced', !dp('add', 'text', 'y', '--key', 'nn', '--no-push', '--at', '9000,9000').includes('new board'));
   check('no page errors', errs.length === 0, errs);
 } catch (e) {

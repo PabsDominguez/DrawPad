@@ -62,8 +62,8 @@ export function place(b: Board, it: Item, o: PlaceOpts): string[] {
   }
   it.x = Math.round(x); it.y = Math.round(y);
 
-  // Comment cards float over the board, so they never push items. --below keeps its column (moves down).
-  const others = solid(b).filter(i => i.id !== it.id && i.id !== o.ignore && !i.comment), flow = o.flow ?? (o.below ? 'down' : 'right');
+  // Comment cards float over the board, so they never push items (but avoid each other). --below keeps its column (moves down).
+  const others = solid(b).filter(i => i.id !== it.id && i.id !== o.ignore && (!i.comment || !!it.comment)), flow = o.flow ?? (o.below ? 'down' : 'right');
   let first: Item | undefined;
   for (let n = 0; n < 500; n++) {
     const ob = others.find(o2 => hit(it, o2));
@@ -71,10 +71,13 @@ export function place(b: Board, it: Item, o: PlaceOpts): string[] {
     first ??= ob;
     if (flow === 'down') it.y = ob.y + ob.h + GAP; else it.x = ob.x + ob.w + GAP;
   }
-  if (first && (o.at || o.below || o.rightOf || o.inRowWith))
-    problems.push(`${first.key} was at ${Math.round(x)},${Math.round(y)}; placed at ${it.x},${it.y}`);
+  // Below a design that has a note card: under the card is what was meant, not worth a line.
+  if (first && (o.at || o.below || o.rightOf || o.inRowWith) && !(o.below && first.key === `${o.below.key}-note`))
+    problems.push(`${first.key} was in the way: placed at ${it.x},${it.y}`);
   if (it.kind === 'image' && it.w < 120) problems.push(`small: ${it.w}px wide is hard to read`);
-  if (!o.noPush) problems.push(...pushSections(b).map(m => m + ' (--no-push keeps it)'));
+  // A new section's first item, pushed clear of the section above, is just being placed: nothing to report.
+  const alone = sec && members(b, sec).length === 1 ? `pushed section "${sec.title}" ` : undefined;
+  if (!o.noPush) problems.push(...pushSections(b).filter(m => !alone || !m.startsWith(alone)).map(m => m + ' (--no-push keeps it)'));
   return problems;
 }
 
@@ -82,7 +85,8 @@ export function place(b: Board, it: Item, o: PlaceOpts): string[] {
 // its middle, e.g. placed --right-of) moves right instead, so side-by-side layouts stay side by side.
 export function pushSections(b: Board): string[] {
   const moved: string[] = [];
-  const order = [...b.sections].sort((p, q) => { const P = sectionRect(b, p), Q = sectionRect(b, q); return P.y - Q.y || P.x - Q.x; });
+  // Sections with nothing active in them (all archived) and no drawn frame take no room.
+  const order = b.sections.filter(s => (s.w && s.h) || members(b, s).length).sort((p, q) => { const P = sectionRect(b, p), Q = sectionRect(b, q); return P.y - Q.y || P.x - Q.x; });
   for (let i = 0; i < order.length; i++) {
     const a = sectionRect(b, order[i]);
     for (let j = i + 1; j < order.length; j++) {

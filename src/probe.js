@@ -46,7 +46,9 @@ const visible = (d, el) => { const s = css(d, el), r = el.getBoundingClientRect(
 
 function measure(d) {
   const b = d.body, c = css(d, b), r = d.createRange(); r.selectNodeContents(b);
-  return { h: Math.ceil(r.getBoundingClientRect().bottom + parseFloat(c.paddingBottom) + parseFloat(c.marginBottom)),
+  // A body with a min-height (a full phone screen) is at least that tall.
+  const minH = parseFloat(c.minHeight) > 0 ? b.getBoundingClientRect().bottom + parseFloat(c.marginBottom) : 0;
+  return { h: Math.ceil(Math.max(minH, r.getBoundingClientRect().bottom + parseFloat(c.paddingBottom) + parseFloat(c.marginBottom))),
     // Clipped on purpose (overflow hidden/clip on html or body): not "cut".
     sw: [d.documentElement, b].some(e => /hidden|clip/.test(css(d, e).overflowX)) ? d.documentElement.clientWidth : Math.max(d.documentElement.scrollWidth, b.scrollWidth),
     fails: [...new Set([...d.fonts].filter(x => x.status === 'error').map(x => x.family.replace(/["']/g, '')))] };
@@ -99,7 +101,7 @@ function checks(d) {
         const a = (fg[3] ?? 1) * +s.opacity, mix = fg.slice(0, 3).map((v, i) => v * a + bg[i] * (1 - a));
         const L1 = lum(mix), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
         const big = fs >= 24 || (fs >= 18.5 && +s.fontWeight >= 700);
-        if (ratio < (big ? 3 : 4.5)) low.push(`${sel(el)} "${t.slice(0, 20)}" ${ratio.toFixed(1)}:1`);
+        if (ratio < (big ? 3 : 4.5)) low.push(`${sel(el)} "${t.slice(0, 20)}" ${(Math.floor(ratio * 10) / 10).toFixed(1)}:1`);
       }
     }
     if (el.hasAttribute('data-tap')) { const r = el.getBoundingClientRect(); if (r.width < 44 || r.height < 44) tap.push(`${sel(el)} ${Math.round(r.width)}x${Math.round(r.height)}`); }
@@ -114,13 +116,19 @@ function checks(d) {
 function elAt(d, x, y) {
   let el = d.elementFromPoint(x, y), near = '';
   if (!el) return null;
-  const leaf = e => ownText(e) || /^(BUTTON|INPUT|SELECT|TEXTAREA|IMG|A)$/.test(e.tagName);
-  if (!leaf(el)) {
-    let best, bd = 40;
-    for (const c of el.querySelectorAll('*')) {
+  const control = e => /^(BUTTON|INPUT|SELECT|TEXTAREA|IMG|A)$/.test(e.tagName);
+  const leaf = e => ownText(e) || control(e);
+  // A text element's box can be much wider than its text (a heading across the row): use where the text is.
+  const box = e => { if (control(e)) return e.getBoundingClientRect(); const r = d.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+  const dist = q => Math.hypot(Math.max(q.left - x, 0, x - q.right), Math.max(q.top - y, 0, y - q.bottom));
+  const plain = e => hex(css(d, e).backgroundColor) === 'transparent';
+  const gap = !leaf(el) || (!control(el) && plain(el) && dist(box(el)) > 4);
+  if (gap) {
+    let best, bd = 60;
+    for (const c of (leaf(el) ? d.body : el).querySelectorAll('*')) {
       if (!leaf(c) || !visible(d, c)) continue;
-      const q = c.getBoundingClientRect(), dist = Math.hypot(Math.max(q.left - x, 0, x - q.right), Math.max(q.top - y, 0, y - q.bottom));
-      if (dist < bd) { bd = dist; best = c; }
+      const q = dist(box(c));
+      if (q < bd) { bd = q; best = c; }
     }
     if (best) { el = best; near = 'near '; }
   }

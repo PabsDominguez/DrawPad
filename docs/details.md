@@ -63,7 +63,7 @@ drawpad add text "Why: denser, calmer" --key why-a --right-of home
 drawpad add link https://example.com --key ref
 drawpad add --many items.json          # [{kind,key,path|text|url,section,...}] in one call
 drawpad capture url http://localhost:3000 --key s4 --width 390   # a page at any CSS width (local files too)
-drawpad capture sim --key s3 [--bundle com.me.app]   # iOS Simulator screenshot
+drawpad capture sim --key s3 [--device "iPhone 17"] [--bundle com.me.app]   # iOS Simulator screenshot
 
 # Read the board and feedback
 drawpad board [--section S]            # terse outline of what's on the board

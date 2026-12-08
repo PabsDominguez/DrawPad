@@ -17,10 +17,11 @@ notes and frames, then press **Send to agent**. You read that as compact text. O
    Screenshots of what's built: `drawpad capture url http://localhost:3000 --key home-now --width 390` (any
    width, local files too), `capture sim` (iOS Simulator) or `add image shot.png`. Also `add text "note"`,
    `add --many items.json`. Place things with `--right-of K` / `--below K`.
-   Read the result line: it reports checks (overlaps, cut text, contrast, broken images) and placement.
+   Read the result line: it reports checks (overlaps, cut text, contrast, broken images; designs and `capture url`)
+   and placement. Several simulators booted: `capture sim --device "iPhone 17"`.
 2. `drawpad open` once so they see it (opens/raises the window).
-3. Their feedback arrives through the hooks with their next message (or `drawpad feedback`): comments with the element under the pin,
-   drawings, replies. Act on it, then close every item so they know: `drawpad done <comment|drawing>`, or
+3. Their feedback: `drawpad feedback` when they say they commented or "check DrawPad" (Claude Code with
+   hooks gets it with their next message). Comments with the element under the pin, drawings, replies. Act on it, then close every item so they know: `drawpad done <comment|drawing>`, or
    `drawpad reply <comment> "..." --done` (reply without `--done` when you need their answer). Comments have
    no type; read the text.
 4. `drawpad board` = terse view of what's there (flags overlapping items, and designs whose CSS or images
@@ -49,7 +50,7 @@ notes and frames, then press **Send to agent**. You read that as compact text. O
 
 ## Rules
 - Text is cheap, images are not: beyond the looks in step 6, open a PNG only when the text views can't answer.
-- Don't move or delete their items. `--no-push` places without shifting sections below.
-- No hooks in this project yet (you're never told about feedback)? Run `drawpad init` once.
+- Don't move or delete their items; `drawpad archive <key>` your options they turned down. `--no-push` places without shifting sections below.
+- Claude Code and never told about feedback? `drawpad init` once adds the hooks (from the next session).
 - DrawPad got in your way or cost tokens? `drawpad tell-dev "one point"`; it reaches DrawPad's developers.
 - Everything else: `drawpad help`.

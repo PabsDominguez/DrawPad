@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+Third QA round: screenshots of a running app, the iOS Simulator, and an agent that only has the skill in `AGENTS.md`.
+- **Screenshots get checked:** `capture url` reports cut text, low contrast and the rest, like designs.
+- **`capture sim --device "iPhone Air"`:** with several simulators booted it asks which one instead of guessing.
+- **Agents without hooks** (Codex, Cursor…): the skill tells them to run `drawpad feedback` when you say you commented.
+- **Note cards stay under their design when it grows,** and what's below moves down with them. A note added
+  on its own (`add text --key <key>-note`) is as wide as its design. `board` lists notes as `+note`.
+- Pins in empty space beside a short heading name the nearest text (the chip, not the heading).
+- Contrast ratios are never rounded up to a pass (4.46 shows as 4.4:1).
+- Fixes: a wrong `--right-of` no longer adds the item anyway; re-adding an unchanged design repeats its checks;
+  a body `min-height` sets the design's height; new comments don't land on each other; the hidden Chrome says
+  why it failed and retries; archived sections aren't "pushed"; clearer placement and `reply --done` lines.
+
 ## 0.3.1 (2026-12-07)
 
 The rest of the QA round's findings.

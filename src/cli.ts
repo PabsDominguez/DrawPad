@@ -25,7 +25,7 @@ const HELP = `drawpad: shared visual board for a human and an agent
   add --many items.json                   [{kind,key,path|text|url,section,...}]
   capture url <url|file.html> --key K [--width 390] [--height H] [add flags]
       screenshot of a page (your running app, a site, a local file) at that CSS width -> image item
-  capture sim --key K [--bundle ID --launch "args"] [--wait S] [add flags]
+  capture sim --key K [--device NAME] [--bundle ID --launch "args"] [--wait S] [add flags]
       iOS Simulator screenshot -> image item; --bundle relaunches the app with --launch first
   outline <key> [--boxes]                 a design's visible text (x,y wxh size [b] text); --boxes adds
                                           images and visible boxes [selector bg]
@@ -55,7 +55,7 @@ const HELP = `drawpad: shared visual board for a human and an agent
                              for the human to review and post.`;
 
 const BOOL = new Set(['no-push', 'no-app', 'app', 'done', 'crops', 'json', 'help', 'quiet', 'feedback', 'boxes']);
-const KNOWN = new Set([...BOOL, 'height', 'port', 'since', 'timeout', 'version', 'wait', 'width', 'at', 'point', 'artifact', 'below', 'bundle',
+const KNOWN = new Set([...BOOL, 'height', 'port', 'since', 'timeout', 'version', 'wait', 'width', 'at', 'point', 'artifact', 'below', 'bundle', 'device',
   'color', 'commit', 'files', 'in-row-with', 'key', 'label', 'launch', 'many', 'note', 'right-of', 'section', 'title']);
 const argv = process.argv.slice(2);
 const pos: string[] = [];
@@ -295,15 +295,27 @@ async function main() {
       }
       if (pos[0] !== 'sim') fail('capture url <url|file> --key K [--width W] | capture sim --key K');
       if (!IS_MAC) fail('capture sim needs the iOS Simulator (macOS); save a screenshot and use: drawpad add image <file> --key K');
+      // Several booted simulators: 'booted' would pick any of them, so ask for one by name or UDID.
+      let dev = str('device') ?? 'booted';
+      if (dev === 'booted') {
+        const list = JSON.parse(execFileSync('xcrun', ['simctl', 'list', 'devices', 'booted', '-j'], { encoding: 'utf8' }));
+        const on = [...new Map((Object.values(list.devices).flat() as { name: string, udid: string }[]).map(d => [d.udid, d])).values()];
+        if (!on.length) fail('no simulator is booted (xcrun simctl boot "<device>")');
+        if (on.length > 1) fail(`${on.length} simulators are booted; add --device "<name or UDID>": ${on.map(d => d.name).join(', ')}`);
+      } else if (!/^[0-9A-F-]{36}$/i.test(dev)) {
+        const list = JSON.parse(execFileSync('xcrun', ['simctl', 'list', 'devices', 'booted', '-j'], { encoding: 'utf8' }));
+        const d = (Object.values(list.devices).flat() as { name: string, udid: string }[]).find(d => d.name === dev);
+        dev = d?.udid ?? fail(`no booted simulator named "${dev}"`);
+      }
       const bundle = str('bundle');
       if (bundle) {
-        try { execFileSync('xcrun', ['simctl', 'terminate', 'booted', bundle], { stdio: 'ignore' }); } catch { /* not running */ }
-        execFileSync('xcrun', ['simctl', 'launch', 'booted', bundle, ...(str('launch')?.split(/\s+/).filter(Boolean) ?? [])], { stdio: 'ignore' });
+        try { execFileSync('xcrun', ['simctl', 'terminate', dev, bundle], { stdio: 'ignore' }); } catch { /* not running */ }
+        execFileSync('xcrun', ['simctl', 'launch', dev, bundle, ...(str('launch')?.split(/\s+/).filter(Boolean) ?? [])], { stdio: 'ignore' });
       }
       const wait = num('wait') ?? (bundle ? 2 : 0);
       if (wait) await new Promise(r => setTimeout(r, wait * 1000));
       const tmp = path.join(os.tmpdir(), `drawpad-sim-${Date.now()}.png`);
-      execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', tmp], { stdio: 'ignore' });
+      execFileSync('xcrun', ['simctl', 'io', dev, 'screenshot', tmp], { stdio: 'ignore' });
       // Simulator shots are device pixels: iPhones 3x, iPads 2x, so they land at the size of a design of that screen.
       const px = imageSize(tmp)?.[0], sa = addArgs('image', tmp);
       if (px && !sa.width) sa.width = Math.round(px / (px > 1400 ? 2 : 3));
@@ -343,7 +355,9 @@ async function main() {
     case 'drop': return out(await op({ op: 'drop', id: pos[0], version: num('version') }));
     case 'reply': { // --done: reply and mark it done in one call
       const r = await op({ op: 'reply', id: pos[0], text: pos.slice(1).join(' '), by: 'agent' });
-      return out(fl.done ? r + '\n' + await op({ op: 'done', id: pos[0], artifact: str('artifact') }) : r);
+      if (!fl.done) return out(r);
+      await op({ op: 'done', id: pos[0], artifact: str('artifact') });
+      return out(r + ', done');
     }
     case 'done': return out(await op({ op: 'done', id: pos[0], artifact: str('artifact') }));
     case 'arrow': return out(await op({ op: 'arrow', from: pos[0], to: pos[1], toPoint: pair('point'), label: str('label'), by: 'agent' }));

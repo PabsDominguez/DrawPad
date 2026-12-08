@@ -13,6 +13,14 @@ export interface AddArgs {
   width?: number; height?: number; pw?: number; ph?: number;
   source?: Source; note?: string; by?: By; color?: string;
   rendered?: { png: string; w: number; h: number; warn: string[]; deps?: string[] }; // designs: made by addDesign
+  checked?: string[]; // captures: the page's check warnings
+}
+
+// Known warnings (same as the previous version) are deliberate or already judged: one summary line instead.
+function sortWarn(warn: string[], prev: string[] = []): string[] {
+  const known = new Set(prev), fresh = warn.filter(w => !known.has(w)), same = warn.length - fresh.length;
+  const knownList = warn.filter(w => known.has(w)).map(w => w.length > 50 ? w.slice(0, 49) + '…' : w);
+  return [...fresh, ...(same ? [`(known, unchanged: ${knownList.slice(0, 2).join('; ')}${same > 2 ? `; +${same - 2}` : ''})`] : [])];
 }
 
 const now = () => new Date().toISOString();
@@ -67,6 +75,10 @@ export class Store {
   // Upsert by key: same key adds a version. Returns the one-line result (+ problems).
   add(a: AddArgs): string {
     const by = a.by ?? 'agent';
+    for (const r of [a.below, a.rightOf, a.inRowWith]) if (r) this.find(r); // a wrong anchor fails before anything changes
+    // A note card added on its own for an item is as wide as the item, like --note's.
+    const parent = a.kind === 'text' && !a.width && a.key?.endsWith('-note') ? this.board.items.find(i => i.key === a.key!.slice(0, -5) && i.state === 'active') : undefined;
+    if (parent && !this.board.items.some(i => i.key === a.key)) a.width = parent.w;
     const rev = this.bump();
     let it = a.key ? this.board.items.find(i => i.key === a.key) : undefined;
     const design = a.kind === 'html';
@@ -97,12 +109,9 @@ export class Store {
       let src = fs.readFileSync(a.path, 'utf8');
       if (!rel.startsWith('..') && !/^[a-z]:/i.test(rel)) { const base = `<base href="/p/${rel ? encodeURI(rel) + '/' : ''}">`; src = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, m => m + base) : base + src; }
       if (!unchanged) fs.writeFileSync(path.join(this.p.assets, stem + '.html'), src);
-      // Known warnings (same as the previous version) are deliberate or already judged: one summary line instead.
       ver.warn = warn;
-      const known = new Set(it?.versions.at(-1)?.warn ?? []), fresh = warn.filter(w => !known.has(w)), same = warn.length - fresh.length;
-      const knownList = warn.filter(w => known.has(w)).map(w => w.length > 50 ? w.slice(0, 49) + '…' : w);
-      renderWarn = [...fresh, ...(same ? [`(known, unchanged: ${knownList.slice(0, 2).join('; ')}${same > 2 ? `; +${same - 2}` : ''})`] : [])];
-      if (unchanged) { ver = prev!; ver.checked = now(); renderWarn = renderWarn.filter(w => !w.startsWith('(')); }
+      renderWarn = sortWarn(warn, it?.versions.at(-1)?.warn);
+      if (unchanged) { ver = prev!; ver.checked = now(); }
       else {
         Object.assign(ver, { asset: stem + '.png', html: stem + '.html', cw, pw: cw * 2, ph: ch * 2 });
         const deps = (a.rendered.deps ?? []).map(f => path.relative(this.root, f).split(path.sep).join('/')).filter(f => f && !f.startsWith('..') && !f.startsWith('.drawpad'));
@@ -124,6 +133,10 @@ export class Store {
       const last = it?.versions.at(-1);
       if (a.path && last?.asset && sameFile(file, path.join(this.p.assets, last.asset)) && file !== path.join(this.p.assets, last.asset)) {
         fs.rmSync(file, { force: true }); unchanged = true; ver = last;
+      }
+      if (a.checked) {
+        renderWarn = sortWarn(a.checked, last?.warn);
+        ver.warn = a.checked;
       }
       // A capture identical to another item's current image is usually a stale screenshot (wrong screen).
       if (by === 'agent' && !unchanged) {
@@ -161,6 +174,7 @@ export class Store {
     else this.fromHuman(it, rev);
 
     // size
+    const oldH = it.h;
     if (design) {
       // New, or a new width asked for: the box takes the design's own size (else keep the human's scale).
       const before = it.versions.at(unchanged ? -1 : -2);
@@ -186,7 +200,13 @@ export class Store {
       const anchor = (r?: string) => (r ? this.find(r) : undefined);
       const o = { at: a.at, below: anchor(a.below), rightOf: anchor(a.rightOf), inRowWith: anchor(a.inRowWith), noPush: a.noPush, ignore: card?.id };
       if (!a.section && !isNew && !(o.at || o.below || o.rightOf || o.inRowWith)) {
-        problems = place(this.board, it, { at: [it.x, it.y], noPush: a.noPush, ignore: card?.id }).filter(p => !p.includes(' was at '));
+        // Grew in place: what sits below it in its column (its note card too) moves down by as much.
+        const grow = it.h - oldH;
+        if (grow > 0) for (const o2 of this.board.items) {
+          if (o2 === it || o2.state !== 'active' || o2.comment || o2.kind === 'mark' || o2.section !== it.section) continue;
+          if (o2.y >= it.y + oldH && o2.x < it.x + it.w && it.x < o2.x + o2.w) { o2.y += grow; o2.rev = rev; }
+        }
+        problems = place(this.board, it, { at: [it.x, it.y], noPush: a.noPush, ignore: card?.id }).filter(p => !p.includes(' was in the way'));
       } else {
         if (!a.section && (o.below || o.rightOf || o.inRowWith)) it.section = (o.below ?? o.rightOf ?? o.inRowWith)!.section;
         if (isNew || o.at || o.below || o.rightOf || o.inRowWith || it.section !== oldSection) problems = place(this.board, it, o);
@@ -203,7 +223,7 @@ export class Store {
       if (card?.versions.at(-1)?.text !== a.note) this.add({ kind: 'text', key: nk, text: a.note, below: key, width: it.w, noPush: !!card, by });
     }
     return line(this, it) + (unchanged ? ' unchanged (same as v' + ver.v + ', no new version)' : '') + (restored ? ' (restored from archive)' : '') +
-      [...renderWarn, ...problems].map(p => `\n  ! ${p}`).join('') + (design && !renderWarn.length && !unchanged ? '\n  checks ok' : '');
+      [...renderWarn, ...problems].map(p => `\n  ! ${p}`).join('') + ((design || a.checked) && !renderWarn.length ? '\n  checks ok' : '');
   }
 
   // Designs render first (async, in the shared headless Chrome), then go in like any add.
@@ -234,7 +254,7 @@ export class Store {
     const png = path.join(this.p.assets, `.capture-${Date.now()}.png`), w = a.width ?? 1280;
     try {
       const r = await renderHtml(a.url, png, w, a.height);
-      return this.add({ ...a, kind: 'image', path: png, width: r.w, height: undefined, url: undefined, source: a.source ?? { note: a.url } });
+      return this.add({ ...a, kind: 'image', path: png, width: r.w, height: undefined, url: undefined, source: a.source ?? { note: a.url }, checked: r.warn });
     } finally { fs.rmSync(png, { force: true }); }
   }
 
@@ -528,7 +548,8 @@ export class Store {
     const it = this.find(ref);
     it.state = state; it.rev = this.bump();
     const card = it.key.endsWith('-note') ? undefined : this.board.items.find(i => i.key === `${it.key}-note`);
-    if (card && card.state !== state) { card.state = state; card.rev = it.rev; }
+    const withCard = !!card && card.state !== state;
+    if (withCard) { card!.state = state; card!.rev = it.rev; }
     // Arrows follow their ends: archived with either end, restored when both ends are back.
     for (const a of this.board.items) {
       if (a.kind !== 'arrow' || (a.from !== it.id && a.to !== it.id) || a.state === state) continue;
@@ -536,7 +557,7 @@ export class Store {
       if (state === 'archived' || other?.state === 'active') { a.state = state; a.rev = it.rev; }
     }
     this.save();
-    return `${it.key} ${state}`;
+    return `${it.key} ${state}${withCard ? ' (with its note)' : ''}`;
   }
 
   arrow(fromRef: string, toRef: string, by: By, toPoint?: [number, number], label?: string, key?: string): string {

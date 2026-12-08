@@ -101,11 +101,11 @@ const IDLE_MS = 10 * 60_000, CMD_MS = 20_000;
 interface Cdp { send(method: string, params?: object, session?: string): Promise<any>; once(session: string, method: string, ms: number): Promise<any>; close(): void }
 let browser: Promise<Cdp> | null = null, idleT: NodeJS.Timeout | undefined;
 
-function launch(): Promise<Cdp> {
+function launch(fresh = false): Promise<Cdp> {
   if (!fs.existsSync(CHROME)) throw new Error('rendering designs needs a Chromium browser installed (Chrome, Edge, Brave or Chromium; it runs hidden), or set DRAWPAD_CHROME');
   // One profile per project server (a profile can't be shared by two running Chromes); kept, so later starts are fast.
   // Throwaway projects (tests in temp folders) get a throwaway profile, deleted on exit, so they don't pile up.
-  const temp = isTemp(process.cwd());
+  const temp = fresh || isTemp(process.cwd());
   const profile = temp ? fs.mkdtempSync(path.join(os.tmpdir(), 'drawpad-chrome-'))
     : path.join(DATA_DIR, 'render', createHash('md5').update(process.cwd()).digest('hex').slice(0, 10));
   const proc = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
@@ -115,13 +115,15 @@ function launch(): Promise<Cdp> {
   process.once('exit', kill);
   return new Promise((ok, bad) => {
     let err = '';
-    const t = setTimeout(() => { kill(); bad(new Error('Chrome did not start: ' + err.slice(-300))); }, 20000);
-    proc.on('exit', () => { browser = null; });
+    let ready = false;
+    const why = (s: string) => new Error(`the hidden Chrome did not start (${s}); try again` + (err.trim() ? `: ${err.trim().slice(-200)}` : ''));
+    const t = setTimeout(() => { kill(); bad(why('no answer in 20s')); }, 20000);
+    proc.on('exit', code => { browser = null; if (!ready) { clearTimeout(t); bad(why(`exited, code ${code}`)); } });
     proc.stderr!.on('data', d => {
       err += d;
       const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
       if (!m || err === '') return;
-      err = '';
+      err = ''; ready = true;
       clearTimeout(t);
       const ws = new WebSocket(m[1]);
       let n = 0;
@@ -162,7 +164,8 @@ async function withPage<T>(url: string, w: number, h: number, fn: (S: (m: string
   }
 }
 async function pageOnce<T>(url: string, w: number, h: number, fn: (S: (m: string, p?: object) => Promise<any>) => Promise<T>, dsf: number): Promise<T> {
-  browser ??= launch().catch(e => { browser = null; throw e; });
+  // The kept profile can still be locked by a Chrome a killed server left behind: retry once with a fresh one.
+  browser ??= launch().catch(() => launch(true)).catch(e => { browser = null; throw e; });
   const c = await browser;
   clearTimeout(idleT);
   const { targetId } = await c.send('Target.createTarget', { url: 'about:blank' });

@@ -14,11 +14,15 @@ export function boardText(s: Store, since?: number, section?: string): string {
   if (since !== undefined && since >= b.revision) return 'unchanged';
   const byId = new Map(b.items.map(i => [i.id, i]));
   const vis = b.items.filter(i => !draft(i) && (since === undefined || i.rev > since));
-  const out = [`rev ${b.revision} · round ${b.round} · ${b.items.filter(i => i.kind !== 'arrow' && i.kind !== 'mark' && !i.comment && i.state === 'active' && !draft(i)).length} items${since !== undefined ? ` · changes since ${since}` : ''}`];
+  // A design's note card is listed as "+note" on the design, not as its own line.
+  const keys = new Set(b.items.filter(i => i.state === 'active').map(i => i.key));
+  const noteOf = (i: Item) => i.key.endsWith('-note') && i.kind === 'text' && keys.has(i.key.slice(0, -5));
+  const out = [`rev ${b.revision} · round ${b.round} · ${b.items.filter(i => i.kind !== 'arrow' && i.kind !== 'mark' && !i.comment && i.state === 'active' && !draft(i) && !noteOf(i)).length} items${since !== undefined ? ` · changes since ${since}` : ''}`];
 
   const desc = (it: Item) => {
     const v = cur(it).v;
     let d = `${it.key} ${kindOf(it)}${v > 1 ? ` v${v}` : ''}`;
+    if (keys.has(`${it.key}-note`)) d += ' +note';
     if (it.state !== 'active') d += ` ${it.state}`;
     if (it.createdBy === 'human') d += ' (human)';
     else if (!it.seenByHuman) d += ' *';
@@ -28,7 +32,7 @@ export function boardText(s: Store, since?: number, section?: string): string {
     if (st.length) d += ` stale: ${st.slice(0, 2).map(f => f.split('/').pop()).join(', ')}${st.length > 2 ? ` +${st.length - 2}` : ''} changed, re-add`;
     return d;
   };
-  const listable = vis.filter(i => i.kind !== 'arrow' && i.kind !== 'mark' && !i.comment && (i.state === 'active' || since !== undefined));
+  const listable = vis.filter(i => i.kind !== 'arrow' && i.kind !== 'mark' && !i.comment && !noteOf(i) && (i.state === 'active' || since !== undefined));
   for (const sec of b.sections) {
     if (section && sec.title.toLowerCase() !== section.toLowerCase()) continue;
     const m = listable.filter(i => i.section === sec.id);
@@ -57,7 +61,7 @@ export function boardText(s: Store, since?: number, section?: string): string {
   if (keep.length) out.push('keep (no action): ' + keep.map(c => `${byId.get(c.comment!.target!)?.key} "${clip(cur(c).text ?? '', 40)}"`).join('; '));
   if (since === undefined) {
     const unseen = b.items.filter(i => i.createdBy === 'agent' && !i.seenByHuman && i.state === 'active' && i.kind !== 'arrow');
-    if (unseen.length) out.push(`unseen by human: ${unseen.length}`);
+    if (unseen.length) out.push(`* not seen by the human yet (${unseen.length})`);
     const dec = s.decisions();
     if (dec.length) out.push('decisions:', ...dec);
     const p = s.pending();
