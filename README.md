@@ -51,6 +51,9 @@ git clone https://github.com/PabsDominguez/DrawPad.git ~/DrawPad
 ~/DrawPad/install.sh
 ```
 
+Already cloned (say, an earlier try)? `git -C ~/DrawPad pull && ~/DrawPad/install.sh`. If it says it added
+`drawpad` to your PATH, open a new terminal window before using it.
+
 On Windows, in PowerShell (from the cloned folder: `git clone https://github.com/PabsDominguez/DrawPad.git`,
 then `cd DrawPad`): `.\install.ps1`. On Linux, `./install.sh` works too, or run `npm link` then `drawpad setup`.
 

@@ -19,7 +19,7 @@ where its files live, and how it's built.
 ## What install.sh does
 
 It checks the requirements, puts the `drawpad` command on your PATH (`npm link`, so it runs from the cloned
-folder) and runs `drawpad setup` (arguments are passed on, so `install.sh --no-app` works), which:
+folder; when that needs admin rights, as on many work Macs, a link in `~/.local/bin` added to your shell's PATH) and runs `drawpad setup` (arguments are passed on, so `install.sh --no-app` works), which:
 
 - links the **DrawPad skill** into `~/.claude/skills/drawpad`, so Claude Code knows what DrawPad is in every
   project (only its one-line description is loaded until DrawPad comes up), and
@@ -180,7 +180,7 @@ Each project gets a fixed local port (47100–47999, from its path), reachable o
 
 - **Update:** `drawpad update` (git pull + setup). Running boards restart on their next command or when reopened.
 - **Move a board** to another machine: copy the project's `.drawpad/` folder with the project.
-- **Uninstall:** `npm unlink -g drawpad`, then delete `~/Applications/DrawPad.app`,
+- **Uninstall:** `npm unlink -g drawpad` (or delete `~/.local/bin/drawpad`), then delete `~/Applications/DrawPad.app`,
   `~/.claude/skills/drawpad`, `~/Library/Application Support/DrawPad` and the cloned folder. Remove the
   `drawpad hook` entries from your projects' `.claude/settings.local.json` and, if you like, their `.drawpad/`
   folders.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Install without admin rights:** when `npm link` can't write (common on work Macs), `install.sh` links
+  `drawpad` in `~/.local/bin` and adds it to your PATH instead of stopping.
 Third QA round: screenshots of a running app, the iOS Simulator, and an agent that only has the skill in `AGENTS.md`.
 - **Screenshots get checked:** `capture url` reports cut text, low contrast and the rest, like designs.
 - **`capture sim --device "iPhone Air"`:** with several simulators booted it asks which one instead of guessing.
