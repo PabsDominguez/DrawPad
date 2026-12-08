@@ -50,6 +50,7 @@ the CLI, hooks, files and troubleshooting: `docs/details.md`.
 - `ui/app.ts` the whole canvas: render, pointer tools, editors, undo stack, copy/paste. `ui/style.css`.
 - `skill/SKILL.md` the skill every agent sees (linked into `~/.claude/skills/drawpad`). Keep it short and in sync
   with the CLI: it is what agents in other projects know about DrawPad.
+- `test/install.sh` install.sh where `npm link` can't write (throwaway HOME; in CI on macOS/Linux).
 - `test/ui.mjs` headless UI smoke test (real input via Chrome DevTools Protocol, throwaway project in /tmp).
 
 ## Rules that bit us

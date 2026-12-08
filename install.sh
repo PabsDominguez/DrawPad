@@ -19,7 +19,10 @@ if ! npm link >/dev/null 2>&1 || ! command -v drawpad >/dev/null; then
   ln -sf "$PWD/bin/drawpad.js" "$HOME/.local/bin/drawpad"
   case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
-    *) case "$SHELL" in */bash) rc="$HOME/.bash_profile" ;; *) rc="$HOME/.zshrc" ;; esac
+    *) case "$SHELL" in   # the file a new terminal window reads
+         */bash) [ "$(uname)" = Darwin ] && rc="$HOME/.bash_profile" || rc="$HOME/.bashrc" ;;
+         *) rc="$HOME/.zshrc" ;;
+       esac
        grep -qs '.local/bin' "$rc" || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$rc"
        export PATH="$HOME/.local/bin:$PATH"; newpath="$rc" ;;
   esac

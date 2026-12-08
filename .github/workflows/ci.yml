@@ -18,3 +18,6 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run test:ui
+      - name: install.sh without npm link (no admin rights)
+        if: runner.os != 'Windows'
+        run: ./test/install.sh
