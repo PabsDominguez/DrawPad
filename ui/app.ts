@@ -1172,11 +1172,17 @@ document.addEventListener('click', async e => {
   if (t.closest('#proj')) {
     if (!m.hidden) { m.hidden = true; return; }
     const { root, list } = await (await fetch('/api/projects')).json() as { root: string; list: { root: string; name: string }[] };
-    setHTML(m, list.map(p => `<button data-root="${esc(p.root)}"${p.root === root ? ' class="cur"' : ''} title="${esc(p.root)}">${esc(p.name)}</button>`).join('') || '<i>no other boards</i>');
+    const removed = board!.items.filter(i => i.state === 'archived').length;
+    setHTML(m, (list.map(p => `<button data-root="${esc(p.root)}"${p.root === root ? ' class="cur"' : ''} title="${esc(p.root)}">${esc(p.name)}</button>`).join('') || '<i>no other boards</i>') +
+      (removed ? `<hr><button id="purge" title="Deleting on the board only hides things (so ⌘Z works). This removes them and their files from this project.">Delete removed items for good (${removed})…</button>` : ''));
     m.hidden = false; return;
   }
   const b = t.closest('#projmenu button') as HTMLElement | null;
   m.hidden = true;
+  if (b?.id === 'purge') {
+    if (!confirm(`Delete the ${b.textContent!.match(/\d+/)![0]} items you removed from this board, with their images and comments, for good? This can't be undone.`)) return;
+    const r = await op({ op: 'purge' }); hint(r[0].toUpperCase() + r.slice(1)); undos.length = 0; redos.length = 0; return;
+  }
   if (!b || b.classList.contains('cur')) return;
   hint('Opening ' + b.textContent + '…');
   const r = await fetch('/api/switch', { method: 'POST', body: JSON.stringify({ root: b.dataset.root }) });

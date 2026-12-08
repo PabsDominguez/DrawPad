@@ -48,6 +48,7 @@ export function serve(root: string, port = 0): Promise<number> {
     drop: a => store.drop(a.id, a.version),
     archive: a => store.setState(a.id, 'archived'),
     restore: a => store.setState(a.id, 'active'),
+    purge: () => store.purge(),
     arrow: a => store.arrow(a.from, a.to, a.by ?? 'agent', a.toPoint, a.label, a.key),
     comment: a => store.comment(a),
     reply: a => store.reply(a.id, a.text, a.by ?? 'agent'),

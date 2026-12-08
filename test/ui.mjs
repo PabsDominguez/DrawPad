@@ -404,6 +404,20 @@ try {
     dp('add', 'text', 'why tall', '--key', 'minh-note');
     check('body min-height sets the design height; a separate note is as wide as its design', (await byKey('minh')).h === 500 && (await byKey('minh-note')).w === 300, [(await byKey('minh')).h, (await byKey('minh-note')).w]);
     check('pin beside a short heading names the nearest text, not the heading', /el: near .*"Tomorrow"/.test(rf), rf); }
+  { // Delete for good: removed items, what's on them, and their files leave the project.
+    dp('add', 'image', 'b.png', '--key', 'bye', '--at', '22000,0');
+    await post({ op: 'comment', target: 'bye', text: 'on a removed item', point: [0.5, 0.5], by: 'human' });
+    const bye = await byKey('bye'), files = bye.versions.flatMap(v => [v.asset, v.thumb]).filter(Boolean);
+    dp('archive', 'bye');
+    const kept = (await byKey('s1')).versions[0].asset, assets = path.join(dir, '.drawpad', 'assets');
+    await ev('window.confirm = () => true'); await sleep(600);
+    for (let i = 0; i < 3 && await ev(`document.querySelector('#projmenu').hidden`); i++) { await click([(await box('#proj')).cx, (await box('#proj')).cy]); await sleep(500); }
+    await click([(await box('#purge')).cx, (await box('#purge')).cy]); await sleep(800);
+    const b = await board();
+    check('delete for good drops removed items, their comments and files, and keeps the rest',
+      !b.items.some(i => i.key === 'bye' || i.comment?.target === bye.id) && files.every(f => !fs.existsSync(path.join(assets, f))) && fs.existsSync(path.join(assets, kept)) && !b.items.some(i => i.state === 'archived'),
+      [files.filter(f => fs.existsSync(path.join(assets, f))), b.items.filter(i => i.state === 'archived').map(i => i.key)]);
+  }
   check('existing board not announced', !dp('add', 'text', 'y', '--key', 'nn', '--no-push', '--at', '9000,9000').includes('new board'));
   check('no page errors', errs.length === 0, errs);
 } catch (e) {

@@ -710,6 +710,30 @@ export class Store {
     return `${it.key} ${kind ?? 'unmarked'}`;
   }
 
+  // The human's "delete for good": drops what was deleted (archived) with everything on it, the files only they used,
+  // files nothing uses any more (older than a minute: a paste may be on its way), and the round snapshots (they hold copies).
+  purge(): string {
+    const b = this.board, gone = new Set(b.items.filter(i => i.state === 'archived').map(i => i.id));
+    for (let more = true; more;) {
+      more = false;
+      for (const i of b.items) if (!gone.has(i.id) && [i.comment?.target, i.mark?.on, i.from, i.to].some(t => t && gone.has(t))) { gone.add(i.id); more = true; }
+    }
+    const files = (its: Item[]) => new Set(its.flatMap(i => [...i.versions.flatMap(v => [v.asset, v.thumb, v.html]), i.comment?.crop, i.mark?.crop]).filter(Boolean) as string[]);
+    const theirs = files(b.items.filter(i => gone.has(i.id)));
+    b.items = b.items.filter(i => !gone.has(i.id));
+    const keep = files(b.items), stems = new Set([...keep].map(f => f.replace(/\.[^.]+$/, ''))), old = Date.now() - 60_000;
+    let n = 0, bytes = 0;
+    for (const f of fs.readdirSync(this.p.assets)) {
+      if (keep.has(f) || stems.has(f.replace(/(-\d+)?\.look\.jpg$/, ''))) continue;
+      const p = path.join(this.p.assets, f), st = fs.statSync(p);
+      if (!st.isFile() || (!theirs.has(f) && st.mtimeMs > old)) continue;
+      fs.rmSync(p, { force: true }); n++; bytes += st.size;
+    }
+    for (const f of fs.readdirSync(this.p.history)) fs.rmSync(path.join(this.p.history, f), { force: true });
+    if (gone.size) { this.bump(); this.save(); }
+    return `deleted ${gone.size} item${gone.size === 1 ? '' : 's'} and ${n} file${n === 1 ? '' : 's'} (${(bytes / 1048576).toFixed(1)} MB) for good`;
+  }
+
   // Called when the agent takes a feedback batch: closes the round and snapshots the board.
   closeRound() {
     const b = this.board;
