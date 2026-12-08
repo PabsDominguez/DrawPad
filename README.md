@@ -113,7 +113,7 @@ m-12 ellipse on onboard-b 8,152 234x76px
 | ⇧1 / ⇧0 | Fit everything / zoom to 100% |
 | ⌘A, ⌘C, ⌘X, ⌘V | Select all, copy, cut, paste (at the cursor) |
 | ⌘Z / ⇧⌘Z | Undo / redo |
-| ⌫ | Delete (the agent can bring it back; to remove it and its files for good: board name menu → **Delete removed items for good**) |
+| ⌫ | Delete (the agent can bring it back; to remove it and its files for good: Settings (top right) → **Clear deleted items**) |
 | ⌘↩ | Send to agent |
 | ⌘\ | Hide or show the side panels |
 | Right-click | Comment here, Text here, Frame, Copy, Paste here, Delete |
@@ -133,8 +133,8 @@ at. Drawn on empty canvas, it's a free shape.
 double-click the title to rename it. The agent groups its work in sections, which grow to fit. The list on the
 left shows every section with its open comments and new work; click one to go there.
 
-**Boards.** Each project has its own board. Switch between them with the board name at the top left. ◐ switches
-light and dark.
+**Boards.** Each project has its own board. Switch between them with the board name at the top left. Settings (top right)
+switches light and dark and clears deleted items.
 
 ## Steering the look
 

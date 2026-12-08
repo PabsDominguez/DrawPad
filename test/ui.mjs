@@ -259,7 +259,12 @@ try {
     check('Clear removes resolved comments', before > 0 && (await nRes()) === 0 && !(await ev(`document.querySelector('#cpanel [data-c="resolved"]')`)), before);
     await key('z', 'KeyZ', 4); await sleep(600);
     check('undo brings resolved comments back', (await nRes()) === before); }
-  check('top bar: no Fit button, theme sits by Comments', await ev(`!document.querySelector('#fit') && document.querySelector('#theme').nextElementSibling.id === 'cbtn'`));
+  check('top bar: no Fit button, settings sits by Comments', await ev(`!document.querySelector('#fit') && document.querySelector('#set').nextElementSibling.id === 'setmenu' && document.querySelector('#setmenu').nextElementSibling.id === 'cbtn'`));
+  { await ev(`document.querySelector('#set').click()`); await sleep(300);
+    const was = await ev(`document.body.classList.contains('light')`);
+    await ev(`document.querySelector('#setmenu [data-s="theme"]').click()`); await sleep(200);
+    check('settings switches the theme', (await ev(`document.body.classList.contains('light')`)) === !was && await ev(`document.querySelector('#setmenu').hidden`));
+    await ev(`document.querySelector('#set').click()`); await sleep(300); await ev(`document.querySelector('#setmenu [data-s="theme"]').click()`); await sleep(200); }
   // Board switcher: menu opens (lists real projects; never clicked here), unknown roots are refused.
   await ev(`document.querySelector('#proj').click()`); await sleep(500);
   check('board menu opens', await ev(`!document.querySelector('#projmenu').hidden`));
@@ -411,10 +416,10 @@ try {
     dp('archive', 'bye');
     const kept = (await byKey('s1')).versions[0].asset, assets = path.join(dir, '.drawpad', 'assets');
     await ev('window.confirm = () => true'); await sleep(600);
-    for (let i = 0; i < 3 && await ev(`document.querySelector('#projmenu').hidden`); i++) { await click([(await box('#proj')).cx, (await box('#proj')).cy]); await sleep(500); }
-    await click([(await box('#purge')).cx, (await box('#purge')).cy]); await sleep(800);
+    for (let i = 0; i < 3 && await ev(`document.querySelector('#setmenu').hidden`); i++) { await click([(await box('#set')).cx, (await box('#set')).cy]); await sleep(500); }
+    await click([(await box('#setmenu [data-s="purge"]')).cx, (await box('#setmenu [data-s="purge"]')).cy]); await sleep(800);
     const b = await board();
-    check('delete for good drops removed items, their comments and files, and keeps the rest',
+    check('clear deleted items drops removed items, their comments and files, and keeps the rest',
       !b.items.some(i => i.key === 'bye' || i.comment?.target === bye.id) && files.every(f => !fs.existsSync(path.join(assets, f))) && fs.existsSync(path.join(assets, kept)) && !b.items.some(i => i.state === 'archived'),
       [files.filter(f => fs.existsSync(path.join(assets, f))), b.items.filter(i => i.state === 'archived').map(i => i.key)]);
   }

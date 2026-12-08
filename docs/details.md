@@ -161,7 +161,7 @@ with a similar hook system can call `drawpad hook` the same way.
   sidebar's edge to resize it. When the agent adds work, a soft glow shows where it landed and **Latest from
   agent** (left) jumps to it.
 - **Deleting** archives: the agent can restore it, and its files stay in `.drawpad/assets/`. To remove them for good,
-  open the board name menu (top left) → **Delete removed items for good**: it drops everything you deleted on this
+  open Settings (top right) → **Clear deleted items**: it drops everything you deleted on this
   board, the comments and drawings on it, their files, files nothing on the board uses, and the round snapshots in
   `.drawpad/history/`. It asks first and can't be undone.
 - **DrawPad.app** (if installed) opens your most recent board when launched from the Dock or Spotlight.

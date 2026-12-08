@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **Delete for good:** deleting on the board only hides things (⌘Z, the agent can restore them). The board name
-  menu now has **Delete removed items for good**, which removes them, what's on them and their files from the project.
+- **Settings menu** (top right) holds the theme and **Clear deleted items**: deleting on the board only hides
+  things (⌘Z, the agent can restore them); this removes them, what's on them and their files from the project.
 - **Install without admin rights:** when `npm link` can't write (common on work Macs), `install.sh` links
   `drawpad` in `~/.local/bin` and adds it to your PATH instead of stopping.
 Third QA round: screenshots of a running app, the iOS Simulator, and an agent that only has the skill in `AGENTS.md`.

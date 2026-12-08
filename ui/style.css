@@ -163,13 +163,15 @@ body { background: var(--bg); color: var(--fg); --accent: #fcc419; --on-accent: 
 .item iframe.live.ready { opacity: 1; }
 #bar #proj { background: none; border: 0; color: var(--fg); font-weight: 600; padding: 3px 6px; cursor: pointer; font: inherit; }
 #bar #proj:hover { background: var(--line); border-radius: 4px; }
-#projmenu { position: fixed; top: 40px; left: 8px; z-index: 50; min-width: 180px; display: flex; flex-direction: column; padding: 4px;
+#bar .menu { position: fixed; top: 40px; z-index: 50; min-width: 180px; display: flex; flex-direction: column; padding: 4px;
   background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0006; }
-#projmenu[hidden] { display: none; }
-#bar #projmenu button { background: none; border: 0; text-align: left; padding: 6px 10px; border-radius: 4px; color: var(--fg); cursor: pointer; }
-#bar #projmenu button:hover { background: var(--accent); color: var(--on-accent); }
-#projmenu hr { border: 0; border-top: 1px solid var(--line, #8884); margin: 4px 2px; width: auto; }
-#bar #projmenu #purge:not(:hover) { color: var(--dim); }
+#projmenu { left: 8px; }
+#setmenu { right: 8px; }
+#bar .menu[hidden] { display: none; }
+#bar .menu button { background: none; border: 0; text-align: left; padding: 6px 10px; border-radius: 4px; color: var(--fg); cursor: pointer; }
+#bar .menu button:not(:disabled):hover { background: var(--accent); color: var(--on-accent); }
+#bar .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; width: auto; }
+#bar #set { display: flex; align-items: center; padding: 3px 6px; }
 #projmenu button.cur::after { content: ' ✓'; color: var(--dim); }
 #cpanel { display: none; position: fixed; top: 40px; right: 0; bottom: 0; width: 290px; flex-direction: column;
   background: var(--card); border-left: 1px solid var(--line); z-index: 5; font-size: 12px; }

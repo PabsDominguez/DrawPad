@@ -1105,10 +1105,29 @@ document.querySelectorAll<HTMLElement>('[data-tool]').forEach(b => (b.onclick = 
 $('#zpct').onclick = () => zoomTo(1);
 $('#zin').onclick = () => zoomTo(Math.min(4, view.z * 1.25));
 $('#zout').onclick = () => zoomTo(Math.max(0.03, view.z / 1.25));
-$('#theme').onclick = () => {
-  const light = document.body.classList.toggle('light'); document.body.classList.toggle('dark', !light);
-  localStorage.setItem('theme', light ? 'light' : 'dark');
-};
+// Settings: theme, and deleting for good what was deleted on the board (Delete only hides things so ⌘Z works).
+document.addEventListener('click', async e => {
+  const m = $('#setmenu'), t = e.target as HTMLElement;
+  if (t.closest('#set')) {
+    if (!m.hidden) { m.hidden = true; return; }
+    const removed = board!.items.filter(i => i.state === 'archived' && !i.comment && i.kind !== 'arrow').length, light = document.body.classList.contains('light');
+    setHTML(m, `<button data-s="theme">${light ? 'Dark' : 'Light'} theme</button><hr>` + (removed
+      ? `<button data-s="purge" title="Deleting on the board only hides things (so ⌘Z works). This removes them, what's on them and their files from this project.">Clear deleted items (${removed})…</button>`
+      : `<button disabled title="Things you delete on the board stay in the project (⌘Z can bring them back) until you remove them here.">No deleted items</button>`));
+    m.hidden = false; return;
+  }
+  if (!m.contains(t)) { m.hidden = true; return; }
+  const b = t.closest('button') as HTMLButtonElement | null;
+  if (!b || b.disabled) return;
+  m.hidden = true;
+  if (b.dataset.s === 'theme') {
+    const light = document.body.classList.toggle('light'); document.body.classList.toggle('dark', !light);
+    localStorage.setItem('theme', light ? 'light' : 'dark');
+  } else if (b.dataset.s === 'purge') {
+    if (!confirm(`Clear ${b.textContent!.match(/\d+/)![0]} deleted items from this board for good, with their images and comments? This can't be undone.`)) return;
+    const r = await op({ op: 'purge' }); hint(r[0].toUpperCase() + r.slice(1)); undos.length = 0; redos.length = 0;
+  }
+});
 if (localStorage.getItem('theme') === 'light') { document.body.className = 'light'; }
 $('#outline').addEventListener('click', e => {
   const li = (e.target as HTMLElement).closest('[data-item]') as HTMLElement | null, it = li && byId.get(li.dataset.item!);
@@ -1172,17 +1191,11 @@ document.addEventListener('click', async e => {
   if (t.closest('#proj')) {
     if (!m.hidden) { m.hidden = true; return; }
     const { root, list } = await (await fetch('/api/projects')).json() as { root: string; list: { root: string; name: string }[] };
-    const removed = board!.items.filter(i => i.state === 'archived').length;
-    setHTML(m, (list.map(p => `<button data-root="${esc(p.root)}"${p.root === root ? ' class="cur"' : ''} title="${esc(p.root)}">${esc(p.name)}</button>`).join('') || '<i>no other boards</i>') +
-      (removed ? `<hr><button id="purge" title="Deleting on the board only hides things (so ⌘Z works). This removes them and their files from this project.">Delete removed items for good (${removed})…</button>` : ''));
+    setHTML(m, list.map(p => `<button data-root="${esc(p.root)}"${p.root === root ? ' class="cur"' : ''} title="${esc(p.root)}">${esc(p.name)}</button>`).join('') || '<i>no other boards</i>');
     m.hidden = false; return;
   }
   const b = t.closest('#projmenu button') as HTMLElement | null;
   m.hidden = true;
-  if (b?.id === 'purge') {
-    if (!confirm(`Delete the ${b.textContent!.match(/\d+/)![0]} items you removed from this board, with their images and comments, for good? This can't be undone.`)) return;
-    const r = await op({ op: 'purge' }); hint(r[0].toUpperCase() + r.slice(1)); undos.length = 0; redos.length = 0; return;
-  }
   if (!b || b.classList.contains('cur')) return;
   hint('Opening ' + b.textContent + '…');
   const r = await fetch('/api/switch', { method: 'POST', body: JSON.stringify({ root: b.dataset.root }) });
