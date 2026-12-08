@@ -199,7 +199,6 @@ body:not(.nol) #bar #lbtn { color: var(--accent); }
 #cpanel .crow.on { background: var(--sec); box-shadow: inset 2px 0 var(--accent); }
 #cpanel .ct { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 #cpanel .cm2 { color: var(--dim); font-size: 11px; }
-#bar #cbtn.hot { border-color: var(--accent); color: var(--accent); }
 .comment .st.read { color: #3fb27f; }
 #cmenu { position: fixed; z-index: 60; min-width: 190px; padding: 4px; display: flex; flex-direction: column;
   background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0006; }

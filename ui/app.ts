@@ -1197,7 +1197,6 @@ function commentsPanel() {
   // The badge only counts replies not opened yet: a reply you've read needs nothing (resolving is optional tidying).
   const fresh = needs.filter(c => !c.seenByHuman).length;
   setHTML($('#cbtn'), `Comments${held2 ? `<b class="badge send">${held2} to send</b>` : fresh ? `<b class="badge">${fresh} new</b>` : ''}`);
-  $('#cbtn').classList.toggle('hot', fresh > 0 || held2 > 0);
   if (!document.body.classList.contains('cp')) return;
   const row = (c: Item) => {
     const k = c.comment!, t = byId.get(k.target!), n = k.thread.length;
