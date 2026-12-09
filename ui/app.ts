@@ -57,7 +57,9 @@ const active = () => board!.items.filter(i => i.state === 'active');
 let shownId = '';
 // The eye in the comments panel hides every comment from the canvas.
 let hideComments = !!localStorage.getItem('hidecm');
-const hidden = (i: Item) => !!i.comment && (i.comment.status === 'resolved' || hideComments) && i.id !== shownId;
+// A comment whose screen was deleted lost its pin with it: it leaves the canvas too (else it floats open, unclosable).
+const orphan = (i: Item) => !!i.comment?.target && byId.get(i.comment.target)?.state !== 'active';
+const hidden = (i: Item) => !!i.comment && (i.comment.status === 'resolved' || hideComments || orphan(i)) && i.id !== shownId;
 const solid = () => active().filter(i => i.kind !== 'arrow' && i.kind !== 'mark' && !hidden(i));
 // A drawing's ends in world coords (null when the item it is drawn on is gone).
 function markPts(m: Item): [number, number, number, number] | null {
@@ -1220,7 +1222,7 @@ function commentsPanel() {
   const row = (c: Item) => {
     const k = c.comment!, t = byId.get(k.target!), n = k.thread.length;
     return `<div class="crow${sel.has(c.id) ? ' on' : ''}" data-c="${c.id}">` +
-      `<span class="ct">${esc(cur(c).text ?? '')}</span><span class="cm2">${esc(t?.title ?? t?.key ?? '')}${n ? ` · ${n} repl${n > 1 ? 'ies' : 'y'}` : ''}${c.createdBy === 'agent' ? ' · agent' : ''}${k.status === 'open' ? ` · ${readState(c)}` : ''}</span></div>`;
+      `<span class="ct">${esc(cur(c).text ?? '')}</span><span class="cm2">${esc(t?.title ?? t?.key ?? '')}${orphan(c) ? ' (screen deleted)' : ''}${n ? ` · ${n} repl${n > 1 ? 'ies' : 'y'}` : ''}${c.createdBy === 'agent' ? ' · agent' : ''}${k.status === 'open' ? ` · ${readState(c)}` : ''}</span></div>`;
   };
   const group = (title: string, list: Item[], note: string) => list.length ? `<h4>${title} <span>${list.length}</span></h4><p class="cn">${note}</p>${list.map(row).join('')}` : '';
   setHTML($('#clist'), `<div class="ceye" data-c="eye" title="Show or hide comments on the canvas">Show on canvas<span class="sw${hideComments ? '' : ' on'}"></span></div>` + group('Not sent yet', held, 'press Send to agent (⌘↩) when you are done') + group('Agent replied', needs, 'reply, resolve, or just leave them') + group('With the agent', waiting, 'sent, not answered yet') +
@@ -1239,7 +1241,7 @@ document.addEventListener('click', e => {
   const c = byId.get(r.dataset.c!); if (!c) return;
   const tg = byId.get(c.comment!.target!);
   // The screen plus the card's corner (cards keep screen size, so leave ~its size around it).
-  fit(bbox([...(tg ? [tg] : []), { x: c.x, y: c.y, w: 260, h: 160 }]));
+  fit(bbox([...(tg?.state === 'active' ? [tg] : []), { x: c.x, y: c.y, w: 260, h: 160 }]));
   sel = new Set([c.id]); shownId = c.id;
   if (closed(c)) toggleOpen(c); else render();
 });

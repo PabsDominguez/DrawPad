@@ -228,6 +228,14 @@ try {
   await ev(`document.querySelector('#cpanel [data-c="resolved"]').click()`); await sleep(300);
   await ev(`document.querySelector('#cpanel [data-c="${rc.id}"]').click()`); await sleep(600);
   check('resolved comment shown from panel', await ev(`!!document.querySelector('[data-id="${rc.id}"]')`));
+  // A comment whose screen is deleted leaves the canvas (no pin to collapse to), stays in the panel.
+  { dp('add', 'image', 'a.png', '--key', 'gone', '--at', '6000,6000');
+    await post({ op: 'comment', target: 'gone', text: 'orphan me', point: [0.5, 0.5], by: 'human' }); await sleep(600);
+    const oc = (await board()).items.find(i => i.comment && i.versions[0].text === 'orphan me');
+    await post({ op: 'archive', id: (await byKey('gone')).id }); await sleep(800);
+    await check('comment on a deleted screen leaves the canvas', async () => ev(`!document.querySelector('[data-id="${oc.id}"]')`));
+    check('panel marks it screen deleted', await ev(`document.querySelector('#cpanel [data-c="${oc.id}"]')?.textContent.includes('screen deleted')`));
+    await post({ op: 'archive', id: oc.id }); await sleep(400); }
   // Panels: sidebar button hides the outline and the canvas doesn't jump; ⌘\ hides both, then brings both back.
   { const vx = () => ev(`document.querySelector('#world').getBoundingClientRect().left`), x0 = await vx();
     await ev(`document.querySelector('#lbtn').click()`); await sleep(200);
