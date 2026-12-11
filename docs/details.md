@@ -222,6 +222,8 @@ More background and design decisions: [`SPEC.md`](../SPEC.md).
 npm install          # dev only: TypeScript and Node types for checks
 npm run check        # type-check
 npm run test:ui      # headless end-to-end test (throwaway project in /tmp; nothing opens on screen)
+node docs/demo/run.mjs           # the README demo round: every text the agent reads, with its size in tokens
+node docs/demo/run.mjs --shots   # same, and rewrites docs/board-dark.png and docs/board-light.png (headless)
 ```
 
 No build step: Node runs `src/*.ts` directly, so edits apply on the next command (running servers restart

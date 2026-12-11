@@ -90,14 +90,22 @@ The pill at the top of the board says **Agent working** while it works, and **Se
 your feedback is waiting for your next message.
 
 This is what the agent reads for a round like the one in the screenshot. Each line is a comment or a drawing,
-with the design it's on and where:
+with the design it's on, where (in the design's own pixels) and the element under it:
 
 ```
-c-6 on onboard-b v1 @0.22,0.32: Love this direction. Can the route card also show when to start?
-c-8 on onboard-a v1 @0.50,0.30: Feels like night mode. Too dark for a daytime app?
-c-10 on onboard-c v1 @0.50,0.93: Ask this after sign-up, not before
-m-12 ellipse on onboard-b 8,152 234x76px
+feedback rev 14: 3 comments, 1 drawing
+c-6 on onboard-b v1 @0.22,0.36 (86,304px): Love this direction. Can the route card also show when to start?
+  el: .map:nth-child(2) svg path:nth-child(1) 338x187 bg #e6dcc8
+c-8 on onboard-a v1 @0.50,0.30 (195,253px): Feels like night mode. Too dark for a daytime app?
+  el: svg path:nth-child(3) 310x160 bg #0f1b16
+c-10 on onboard-a v1 @0.20,0.08 (78,68px): Logo feels small next to the art
+  el: .brand:nth-child(1) 334x17 bg #0f1b16 color #ffffff 12px -apple-system "TRAILMARK"
+m-12 ellipse on onboard-b 8,135 234x68px
+    around: .map:nth-child(2) svg 338x300 bg #e6dcc8
 ```
+
+That's about 200 tokens. The whole round (adding the designs, reading this, answering) costs the agent about
+500 tokens of DrawPad output; it looks at an image only when it asks for one.
 
 ## Using the board
 

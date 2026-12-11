@@ -15,8 +15,8 @@ export function boardText(s: Store, since?: number, section?: string): string {
   const byId = new Map(b.items.map(i => [i.id, i]));
   const vis = b.items.filter(i => !draft(i) && (since === undefined || i.rev > since));
   // A design's note card is listed as "+note" on the design, not as its own line.
-  const keys = new Set(b.items.filter(i => i.state === 'active').map(i => i.key));
-  const noteOf = (i: Item) => i.key.endsWith('-note') && i.kind === 'text' && keys.has(i.key.slice(0, -5));
+  const keys = new Set(b.items.filter(i => i.state === 'active').map(i => i.key)), all = new Set(b.items.map(i => i.key));
+  const noteOf = (i: Item) => i.key.endsWith('-note') && i.kind === 'text' && (i.state === 'active' ? keys : all).has(i.key.slice(0, -5));
   const out = [`rev ${b.revision} · round ${b.round} · ${b.items.filter(i => i.kind !== 'arrow' && i.kind !== 'mark' && !i.comment && i.state === 'active' && !draft(i) && !noteOf(i)).length} items${since !== undefined ? ` · changes since ${since}` : ''}`];
 
   const desc = (it: Item) => {
@@ -56,7 +56,7 @@ export function boardText(s: Store, since?: number, section?: string): string {
   const cl = (c: Item) => `${c.key}${tag(c.comment!)} on ${byId.get(c.comment!.target!)?.key} v${c.comment!.targetVersion}: "${clip(cur(c).text ?? '', 70)}"`;
   const open = todo.filter(c => c.comment!.status === 'open'), done = todo.filter(c => c.comment!.status === 'addressed');
   if (open.length) out.push(`open (${open.length}):`, ...open.map(cl));
-  if (done.length) out.push(`done, waiting for the human to resolve (${done.length}): ${done.map(c => c.key).join(', ')}`);
+  if (done.length) out.push(`done, waiting for the human (${done.length})`);
   const keep = comments.filter(c => c.comment!.intent === 'keep');
   if (keep.length) out.push('keep (no action): ' + keep.map(c => `${byId.get(c.comment!.target!)?.key} "${clip(cur(c).text ?? '', 40)}"`).join('; '));
   if (since === undefined) {
@@ -192,6 +192,7 @@ function markText(all: Item[], m: Item): string {
 
 export function hookLine(p: { comments: number; items: number; marks?: number; reactions: number; replies: number; total: number }): string {
   if (!p.total) return '';
-  const parts = [p.comments && `${p.comments} comments`, p.items && `${p.items} new items`, p.marks && `${p.marks} drawings`, p.reactions && `${p.reactions} reactions`, p.replies && `${p.replies} replies`].filter(Boolean);
+  const n = (k: number, w: string, ws = w + 's') => k ? `${k} ${k > 1 ? ws : w}` : '';
+  const parts = [n(p.comments, 'comment'), n(p.items, 'new item'), n(p.marks ?? 0, 'drawing'), n(p.reactions, 'reaction'), n(p.replies, 'reply', 'replies')].filter(Boolean);
   return `DrawPad: ${parts.join(', ')} waiting. Run \`drawpad feedback\`.`;
 }

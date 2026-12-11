@@ -9,6 +9,7 @@ import zlib from 'node:zlib';
 import os from 'node:os';
 
 import { CHROME, codeStamp } from '../src/project.ts';
+import { hookLine } from '../src/report.ts';
 const BIN = path.join(import.meta.dirname, '..', 'bin', 'drawpad.js');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drawpad-ui-')), prof = path.join(dir, 'chrome');
 fs.mkdirSync(path.join(dir, '.drawpad'));
@@ -432,6 +433,10 @@ try {
       [files.filter(f => fs.existsSync(path.join(assets, f))), b.items.filter(i => i.state === 'archived').map(i => i.key)]);
   }
   check('existing board not announced', !dp('add', 'text', 'y', '--key', 'nn', '--no-push', '--at', '9000,9000').includes('new board'));
+  // Token trims: done comments are a count (no keys), the hook line says "1 comment".
+  { const bt = dp('board');
+    check('board counts done comments without listing them', !/waiting for the human[^\n]*: c-/.test(bt), bt.split('\n').filter(l => l.includes('waiting')));
+    check('hook line singular', hookLine({ comments: 1, items: 0, reactions: 0, replies: 0, total: 1 }) === 'DrawPad: 1 comment waiting. Run `drawpad feedback`.'); }
   check('no page errors', errs.length === 0, errs);
 } catch (e) {
   console.log('FAIL crashed:', e.message); failed++;

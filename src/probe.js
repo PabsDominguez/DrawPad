@@ -135,7 +135,7 @@ function elAt(d, x, y) {
   const r = el.getBoundingClientRect(), s = css(d, el), t = (el.innerText || '').replace(/\s+/g, ' ').trim();
   let bg = s.backgroundColor;
   for (let e = el; e && hex(bg) === 'transparent'; e = e.parentElement) bg = css(d, e).backgroundColor;
-  return `${near}${sel(el)} ${Math.round(r.width)}x${Math.round(r.height)} bg ${hex(bg)} color ${hex(s.color)} ${parseFloat(s.fontSize)}px ${s.fontFamily.split(',')[0].replace(/["']/g, '')}${t ? ` "${t.slice(0, 40)}"` : ''}`;
+  return `${near}${sel(el)} ${Math.round(r.width)}x${Math.round(r.height)} bg ${hex(bg)}${t ? ` color ${hex(s.color)} ${parseFloat(s.fontSize)}px ${s.fontFamily.split(',')[0].replace(/["']/g, '')} "${t.slice(0, 40)}"` : ''}`; // type only says something when there's text
 }
 
 // Visible text with positions, top to bottom: lets the agent check content without reading an image.

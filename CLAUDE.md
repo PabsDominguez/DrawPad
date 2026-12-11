@@ -70,6 +70,8 @@ the CLI, hooks, files and troubleshooting: `docs/details.md`.
 - `inbox.md` (gitignored) collects `drawpad tell-dev` reports from agents using this copy of DrawPad. When it
   has entries, summarise them for the human first with a recommendation each; move handled ones to `inbox-done.md`.
 - `npm run check` (types) and `npm run test:ui` (headless; opens nothing on screen) after changes.
+  `node docs/demo/run.mjs` prints what the agent reads in one demo round, with sizes: run it after changing
+  anything the agent sees, and compare. `--shots` regenerates the README screenshots from the same demo.
   Add a check to `test/ui.mjs` for each behaviour you fix or add.
 - Never open windows or dialogs on the human's screen to test without asking; tests are headless.
 - Personal setup (live boards, push rules) goes in `CLAUDE.local.md` (gitignored).
