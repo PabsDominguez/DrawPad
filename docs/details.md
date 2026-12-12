@@ -32,7 +32,8 @@ project's `.claude/settings.local.json`.
 ## Windows and Linux
 
 DrawPad is developed and tested on macOS. Windows and Linux run the same code with a few swaps
-(`src/platform.ts`); they are **untested**, so reports are welcome (`drawpad tell-dev`).
+(`src/platform.ts`); they are **untested**, so reports are welcome as [GitHub issues](https://github.com/PabsDominguez/DrawPad/issues)
+(your agent can draft one with `drawpad tell-dev "..."`: it prints a prefilled issue link for you to post).
 
 - **Install:** Windows: `.\install.ps1` in PowerShell from the cloned folder (checks git and Node, `npm link`,
   `drawpad setup`). Linux: `./install.sh`, or `npm link` then `drawpad setup`. On Windows the skill is linked as

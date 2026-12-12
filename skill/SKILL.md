@@ -52,5 +52,5 @@ notes and frames, then press **Send to agent**. You read that as compact text. O
 - Text is cheap, images are not: beyond the looks in step 6, open a PNG only when the text views can't answer.
 - Don't move or delete their items; `drawpad archive <key>` your options they turned down. `--no-push` places without shifting sections below.
 - Claude Code and never told about feedback? `drawpad init` once adds the hooks (from the next session).
-- DrawPad got in your way or cost tokens? `drawpad tell-dev "one point"`; it reaches DrawPad's developers.
+- DrawPad got in your way or cost tokens? `drawpad tell-dev "one point"`. It's saved locally, not sent: give the human the GitHub issue link it prints.
 - Everything else: `drawpad help`.
