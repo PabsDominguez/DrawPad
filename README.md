@@ -17,7 +17,8 @@ precise text.
 </details>
 
 **Why it exists.** Describing visual feedback in a chat is slow, and having an agent look at screenshots is
-expensive. DrawPad keeps the conversation visual for you and textual for the agent.
+expensive. DrawPad keeps the conversation visual for you and textual for the agent. The story behind it, with a
+small token comparison against Figma, Paper and pen.dev: [DrawPad: a shared board for me and my coding agent](https://www.pabsdominguez.com/drawpad).
 
 - **Cheap for the agent.** It reads text, not images (unless it asks for one), so feedback rounds use few tokens.
 - **Your taste, not DrawPad's.** No templates or built-in style. The agent designs whatever you ask for.
